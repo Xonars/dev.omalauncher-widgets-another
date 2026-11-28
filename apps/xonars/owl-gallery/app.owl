@@ -1,20 +1,21 @@
 app "OWL Gallery" {
   title: "OWL Gallery"
   icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 5h38v38H5zM5 17h38M17 17v26M21 22h16M21 28h12M21 34h16"/></svg>"""
-  meta { owl: 8; description: "OWL Spatial design laboratory"; version: "0.1.1"; license: "MIT"; category: "dev" }
+  meta { owl: 8; description: "OWL Spatial design laboratory"; version: "0.2.0"; license: "MIT"; category: "dev" }
   state section = "Identity"
-  state identity = "Spatial"
+  state identity = "Unified"
   state density = "Comfort"
   state selected = "Overview"
   state query = ""
   state enabled = true
   state status = "Ready"
   state progress = 35
+  state confirm = false
   let sections = ["Identity", "Foundations", "Components", "Patterns", "Adaptive", "Theme"]
   let wide = (screenWidth ?? 360) >= 580
   let large = (screenWidth ?? 360) >= 1050
   let spacing = density == "Compact" ? 6 : 12
-  let rowHeight = density == "Compact" ? 44 : 52
+  let rowHeight = density == "Compact" ? 40 : 44
   component Rule() {
     Spacer { height: 1; fill: width; background: alpha(muted, 0.35) }
   }
@@ -41,14 +42,25 @@ app "OWL Gallery" {
     }
   }
   component Detail(label, valueText) {
-    Row { fill: width; height: rowHeight; align: center; gap: 8
-      Text { font: sans; text: label; weight: 1; color: foreground; fontSize: 14 }
-      Text { text: valueText; color: accent; font: mono; fontSize: 12 }
+    Grid { columns: 2; gap: 8
+      Text { text: label; font: sans; fontSize: 14; fill: width }
+      Text { text: valueText; font: mono; fontSize: 12; color: accent; fill: width; align: end }
     }
     Rule {}
   }
+  component Action(label, role) {
+    Box { fill: width; height: 44; align: center; padding: 6; background: role == "primary" ? accent : role == "disabled" ? surface : background; border: 1; borderColor: role == "danger" ? red : role == "disabled" ? muted : accent; radius: 2 * corners
+      Text { text: label; font: sans; fontSize: 14; bold: role == "primary"; color: role == "primary" ? background : role == "danger" ? red : role == "disabled" ? muted : accent; fill: width; align: center }
+    }
+  }
+  component Feedback(label, tint) {
+    Row { fill: width; height: 44; gap: 8; background: surface; align: center
+      Spacer { width: 3; height: 44; background: tint }
+      Text { text: label; font: sans; color: tint; fontSize: 14 }
+    }
+  }
   component Release() {
-    Column { fill: width; gap: spacing; padding: spacing; background: identity == "Editorial" ? alpha(surface, 0) : surface; border: identity == "Spatial" ? 1 : 0; borderColor: alpha(muted, 0.4); radius: 2 * corners
+    Column { fill: width; gap: spacing; padding: spacing; background: identity == "Editorial" || identity == "Unified" ? alpha(surface, 0) : surface; border: identity == "Spatial" ? 1 : 0; borderColor: alpha(muted, 0.4); radius: 2 * corners
       Row { fill: width; gap: 8; align: center
         if identity != "Editorial" { Spacer { width: 3; height: 36; background: accent } }
         Column { weight: 1; gap: 3
@@ -57,9 +69,11 @@ app "OWL Gallery" {
         }
       }
       Text { text: "1.4.0"; font: mono; fontSize: 28; color: foreground }
-      Button { text: "Simulate download"; onTap: { status = "Downloaded"; progress = 100 } }
       Detail { label: "Installed"; valueText: "1.3.0" }
       Detail { label: "Channel"; valueText: "Stable" }
+      Box { fill: width; onTap: { status = "Downloaded"; progress = 100 }
+        Action { label: "Simulate download"; role: "primary" }
+      }
       Text { font: sans; text: status; color: accent; fontSize: 12 }
     }
   }
@@ -72,17 +86,17 @@ app "OWL Gallery" {
   component Content() {
     Column { fill: width; gap: spacing
       if section == "Identity" {
-        Heading { context: "01 / IDENTITY"; label: "Three directions" }
-        Grid { columns: 3; gap: 4
-          for item in ["Spatial", "Editorial", "Instrumental"] {
+        Heading { context: "01 / IDENTITY"; label: "Spatial identity" }
+        Grid { columns: 2; gap: 4
+          for item in ["Unified", "Spatial", "Editorial", "Instrumental"] {
             Box { onTap: identity = item
               Choice { label: item; active: identity == item }
             }
           }
         }
-        Text { font: sans; text: identity == "Spatial" ? "Functional frames and visible boundaries." : identity == "Editorial" ? "Typography, rules and open space." : "Compact tools and direct actions."; color: muted; fontSize: 14 }
+        Text { font: sans; text: identity == "Unified" ? "Structure, typography and contextual actions." : identity == "Spatial" ? "Functional frames and visible boundaries." : identity == "Editorial" ? "Typography, rules and open space." : "Compact tools and direct actions."; color: muted; fontSize: 14 }
         if identity == "Instrumental" {
-          Row { gap: 6; fill: width
+          Row { gap: 6; fill: width; align: start
             Column { width: 48; gap: 4
               for item in ["↻", "≡", "⚙"] { Button { text: item; onTap: status = "Tool " + item } }
             }
@@ -105,14 +119,26 @@ app "OWL Gallery" {
       }
       if section == "Components" {
         Heading { context: "03 / COMPONENTS"; label: "Interaction" }
-        Row { wrap: true; gap: 6
-          Button { text: "Primary"; onTap: status = "Primary action" }
-          Button { text: "Secondary"; color: muted; onTap: status = "Secondary action" }
-          Button { text: "Reset"; onTap: { status = "Ready"; progress = 35; query = ""; enabled = true } }
+        Text { text: "ACTIONS"; font: mono; color: accent; fontSize: 11 }
+        Grid { columns: 2; gap: 6
+          Box { onTap: status = "Primary action"; Action { label: "Primary"; role: "primary" } }
+          Box { onTap: status = "Secondary action"; Action { label: "Secondary"; role: "secondary" } }
+          Box { onTap: confirm = true; Action { label: "Reset"; role: "danger" } }
+          Action { label: "Disabled"; role: "disabled" }
         }
+        if confirm {
+          Column { fill: width; padding: 12; gap: 8; background: surface; border: 1; borderColor: red
+            Text { text: "Reset demo state?"; font: sans; bold: true }
+            Grid { columns: 2; gap: 6
+              Box { onTap: confirm = false; Action { label: "Cancel"; role: "secondary" } }
+              Box { onTap: { status = "Ready"; progress = 35; query = ""; enabled = true; selected = "Overview"; confirm = false }; Action { label: "Reset"; role: "danger" } }
+            }
+          }
+        }
+        Text { text: "INPUT"; font: mono; color: accent; fontSize: 11 }
         Input { text: query; placeholder: "Type to test input"; onChange: query = value }
         Row { fill: width; gap: 8; align: center
-          Text { font: sans; text: "Enabled"; weight: 1 }
+          Text { font: sans; text: "Enabled" }
           Button { text: enabled ? "On" : "Off"; onTap: enabled = !enabled }
         }
         for item in ["Overview", "Library", "Settings"] {
@@ -121,9 +147,9 @@ app "OWL Gallery" {
             Text { font: sans; text: item; color: selected == item ? accent : foreground }
           }
         }
-        Row { gap: 6; wrap: true
+        Grid { columns: 3; gap: 6
           Button { text: "-"; onTap: progress = max(0, progress - 10) }
-          Text { text: str(progress) + "%"; font: mono }
+          Text { text: str(progress) + "%"; font: mono; align: center; fill: width }
           Button { text: "+"; onTap: progress = min(100, progress + 10) }
         }
         Box { fill: width; height: 6; background: surface
@@ -133,9 +159,9 @@ app "OWL Gallery" {
           }
         }
         Text { font: sans; text: status; color: accent }
-        Text { font: sans; text: "Success"; color: green }
-        Text { font: sans; text: "Warning"; color: yellow }
-        Text { font: sans; text: "Error"; color: red }
+        Feedback { label: "Success"; tint: green }
+        Feedback { label: "Warning"; tint: yellow }
+        Feedback { label: "Error"; tint: red }
       }
       if section == "Patterns" {
         Heading { context: "04 / PATTERNS"; label: "Reference interfaces" }
@@ -153,7 +179,7 @@ app "OWL Gallery" {
         Heading { context: "05 / ADAPTIVE"; label: "Live layout" }
         Detail { label: "Screen width"; valueText: str(screenWidth ?? 360) }
         Detail { label: "Layout"; valueText: large ? "Expanded" : wide ? "Medium" : "Compact" }
-        Row { wrap: true; gap: 6
+        Grid { columns: 2; gap: 6
           for item in ["Compact", "Comfort"] {
             Box { onTap: density = item
               Choice { label: item; active: density == item }
@@ -187,7 +213,7 @@ app "OWL Gallery" {
     }
   }
   Column { fill: true; padding: 12; gap: 10
-    Text { text: "OWL / DESIGN LAB · 0.1.1"; font: mono; color: accent; fontSize: 12; fill: width; maxLines: 1 }
+    Text { text: "OWL / DESIGN LAB · 0.2.0"; font: mono; color: accent; fontSize: 12; fill: width; maxLines: 1 }
     Rule {}
     if wide {
       Row { weight: 1; fill: width; gap: 12
