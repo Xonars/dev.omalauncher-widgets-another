@@ -673,7 +673,7 @@ class GhostLettersRules(unittest.TestCase):
             self.assertIn("component LettersPanel(letters)", source)
             self.assertIn("Первая зацепка", source)
             self.assertIn("LettersPanel { letters: sheet.letters }", source)
-            self.assertIn("columns: compactBoard ? (showDesk || layoutWidth < 320 ? 2 : 4) : 2", source)
+            self.assertIn("columns: compactBoard ? (livingMobile ? 4 : (showDesk || layoutWidth < 320 ? 2 : 4)) : 2", source)
 
     def test_detective_hand_respects_local_turn_privacy(self):
         g = Game.new("classic", 6, 1, False, seed=42)
@@ -721,14 +721,14 @@ class GhostLettersRules(unittest.TestCase):
             self.assertIn("component ReplyEditor(groups)", source)
             self.assertIn('detectiveHandOpen = phase == "mail"', source)
             self.assertIn("TurnAction {}", source)
-            self.assertIn('if phase != "mail" || showDesk { TurnAction {} }', source)
+            self.assertIn('if livingMobile { PhasePanel {} }', source)
 
     def test_mobile_polish_layout_guards(self):
         for path in (ROOT / "local/phone-widgets/ghost-letters.owl",
                      ROOT / "apps/xonars/ghost-letters/app.owl"):
             source = path.read_text()
             letters = source.split("  component LettersPanel(", 1)[1].split("  component DiscardPile(", 1)[0]
-            self.assertIn("fill: width; height: 32", letters)
+            self.assertIn("fill: width; height: livingMobile ? 21 : 32", letters)
             self.assertNotIn('text: "Все"', letters)
             self.assertIn('fontWeight: 700; weight: 1; maxLines: 1', letters)
             self.assertIn('Table { rows: rows; editable: true }', source)
@@ -738,7 +738,7 @@ class GhostLettersRules(unittest.TestCase):
             self.assertIn('selectingCategory', source)
             self.assertIn('state dynamicFlow = false', source)
             self.assertIn('let autoStep = solo &&', source)
-            self.assertIn('if editable || detectiveHandOpen', source)
+            self.assertIn('if detectiveHandOpen {', source)
             self.assertIn('component TablePlayers(players)', source)
             self.assertIn('component LiveStatement(player, opinion, progress)', source)
             self.assertIn('lettersPanelOpen ? letters : [first(letters)]', source)
@@ -1133,11 +1133,11 @@ class GhostLettersRules(unittest.TestCase):
             for marker in ("Выбери карту для письма", "Сброс (необяз.)",
                            "Сначала выбери письмо", "Отправить: ${mailCard.label}",
                            "Что хочешь проверить? · необязательно",
-                           "Твой ход · отправь письмо", "compactMailCard"):
+                           "Твой ход · отправь письмо", "compactLiveCard"):
                 self.assertIn(marker, source)
-            self.assertIn('if phase != "mail" {\n            Row {', source)
+            self.assertIn('if !livingMobile && phase != "mail" {', source)
             self.assertIn('choices = set(choices, handAction, option.value)', source)
-            self.assertIn('if !showDesk && shownPage == "" && phase == "mail"', source)
+            self.assertIn('if phase == "mail" && len(game.detective_hand ?? []) > 0', source)
 
     def test_start_screen_uses_shared_top_roster_and_intro(self):
         for path in (ROOT / "local/phone-widgets/ghost-letters.owl",
@@ -1275,6 +1275,23 @@ class GhostLettersRules(unittest.TestCase):
 
 
 class LivingTableUiTests(unittest.TestCase):
+  def test_persistent_board_and_action_dock(self):
+    for path in (ROOT / "local/phone-widgets/ghost-letters.owl", ROOT / "apps/xonars/ghost-letters/app.owl"):
+        source = path.read_text()
+        board = source.split("component LivingBoard(rows, letters)", 1)[1].split("component ReferenceCard", 1)[0]
+        self.assertLess(board.index("Table { rows: rows; interactive: true }"), board.index("LettersPanel { letters: letters }"))
+        hand = source.split("component DetectiveHand(hand, editable = false)", 1)[1].split("component ChatComposer", 1)[0]
+        self.assertIn("columns: min(5, max(1, len(hand)))", hand)
+        self.assertNotIn("layoutHeight >= 740", hand)
+        self.assertIn("height: tightTable ? 57 : 65", hand)
+        self.assertIn("if editable { TurnAction {} }", hand)
+        panel = source.split("component PhasePanel()", 1)[1].split("component DeskLetter", 1)[0]
+        for marker in ("DetectiveHand {", "ReplyEditor {", "LiveStatement {", "BallotTabs {", "ChatComposer {}", "TurnAction {}", "scroll: true"):
+            self.assertIn(marker, panel)
+        self.assertIn('if livingMobile { PhasePanel {} }', source)
+        self.assertNotIn("ТВОЙ ХОД · Отправка письма", source)
+        self.assertIn("choices = remove(choices, slot.key)", hand)
+
   def test_living_table_ui_contract(self):
     for path in (ROOT / "local/phone-widgets/ghost-letters.owl", ROOT / "apps/xonars/ghost-letters/app.owl"):
         source = path.read_text()
