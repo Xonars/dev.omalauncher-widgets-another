@@ -370,5 +370,11 @@
     "path": "apps/xonars/oma-release/app.owl",
     "author": "xonars",
     "resources": null
+  },
+  {
+    "source": "owl-gallery.owl",
+    "path": "apps/xonars/owl-gallery/app.owl",
+    "author": "xonars",
+    "resources": null
   }
 ]
