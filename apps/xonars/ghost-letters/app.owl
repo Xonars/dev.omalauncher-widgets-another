@@ -374,36 +374,25 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/9425
     let personalTone = personal == "likely" ? moss : (personal == "unlikely" ? ash : tone)
     let detail = entry.mark ?? entry.detail ?? (entry.correct ? "Истинная улика" : (entry.voted ? "Выбор стола" : ""))
     let markText = personal == "likely" ? "✓ Вероятно" : (personal == "unlikely" ? "× Исключаю" : "")
-    if compactLiveCard {
+    if compactLiveCard || (illustrated && entry.artwork != null) {
       Column {
-        fill: width; gap: 1; padding: 3; radius: 7; border: 1
-        borderColor: marked || markText != "" ? personalTone : alpha(tone, 0.36)
-        background: mix(panel, tone, marked ? 0.27 : 0.05)
+        fill: width; gap: compactLiveCard ? 1 : 3; padding: compactLiveCard ? 3 : 4; radius: 7; border: 1
+        borderColor: marked ? tone : (entry.correct || entry.voted || markText != "" ? personalTone : alpha(tone, 0.38))
+        background: mix(panel, tone, marked ? 0.28 : 0.075)
         Box {
-          fill: width; height: tightTable ? 28 : 36; align: center
-          if illustrated && entry.artwork != null { Image { src: entry.artwork; fill: true; radius: 3; fit: contain; label: entry.label } }
+          fill: width; height: compactLiveCard ? (tightTable ? 28 : 36) : (boardColumn ? (layoutWidth >= 400 ? 45 : 38) : (mini ? 72 : (showDesk ? 85 : 100))); align: center
+          if illustrated && entry.artwork != null { Image { src: entry.artwork; fill: true; radius: 4; fit: contain; label: entry.label } }
           else { Text { text: entry.glyph; color: tone; fontSize: 23; align: center } }
         }
         Box {
-          fill: width; height: 24; align: center
-          Text { text: (marked ? "✓ " : (personal == "unlikely" ? "× " : (personal == "likely" ? "• " : ""))) + entry.label; color: markText != "" ? personalTone : parchment; font: sans; fontSize: 10; fontWeight: 650; align: center; maxLines: 2 }
+          height: boardColumn ? (compactLiveCard ? 24 : 25) : (mini ? 30 : 34); fill: width; align: center
+          Text { text: boardColumn ? (marked ? "✓ " : "") + (markText != "" ? (personal == "likely" ? "• " : "× ") : "") + entry.label : entry.label; font: sans; fontSize: boardColumn ? (compactLiveCard ? 10 : 11) : (mini ? 11 : 13); fontWeight: 700; align: center; maxLines: 2; color: boardColumn && markText != "" ? personalTone : parchment }
         }
-      }
-    } else if illustrated && entry.artwork != null {
-      Column {
-        fill: width; gap: 3; padding: 4; radius: 7; border: 1
-        borderColor: marked ? tone : (entry.correct || entry.voted || markText != "" ? personalTone : alpha(tone, 0.38))
-        background: mix(panel, tone, marked ? 0.28 : 0.075)
-        Image { src: entry.artwork; fill: width; height: boardColumn ? (layoutWidth >= 400 ? 45 : 38) : (mini ? 72 : (showDesk ? 85 : 100)); radius: 4; fit: contain; label: entry.label; offset: [0, marked ? -2 : 0]; animate offset: 180ms }
-        Box {
-          height: boardColumn ? 25 : (mini ? 30 : 34); fill: width; align: center
-          Text { text: boardColumn ? (marked ? "✓ " : "") + (markText != "" ? (personal == "likely" ? "• " : "× ") : "") + entry.label : entry.label; font: sans; fontSize: boardColumn ? 11 : (mini ? 11 : 13); fontWeight: 700; align: center; maxLines: 2; color: boardColumn && markText != "" ? personalTone : parchment }
-        }
-        if (!boardColumn && marked) || detail != "" {
+        if !compactLiveCard && ((!boardColumn && marked) || detail != "") {
           Text { text: marked ? (detail != "" ? "✓ ${detail}" : "✓ Выбрано") : detail; color: tone; font: sans; fontSize: 10; fontWeight: 650; align: center; maxLines: 2 }
         }
         if !boardColumn && markText != "" { Text { text: markText; color: personalTone; font: sans; fontSize: 10; align: center; maxLines: 2 } }
-        if len(entry.supporters ?? []) > 0 {
+        if !compactLiveCard && len(entry.supporters ?? []) > 0 {
           Flow {
             gap: 3
             for name in entry.supporters key name {
@@ -545,31 +534,6 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/9425
     }
   }
 
-  component DeskBoard(rows) {
-    Column {
-      gap: 7
-      CategoryLabel { label: "Стол расследования" }
-      for category in rows key category.key {
-        let tone = get(categoryColors, category.key, gold)
-        let spoken = (game.statement.clues ?? []).find(c => c.key == category.key).value
-        let picked = ballot && !covered && activeBallot.key == category.key ? get(choices, category.key, null) : null
-        let focus = spoken ?? picked
-        let tested = game.statement.tests ?? []
-        Column {
-          gap: 4
-          Text { text: category.label; font: sans; color: tone; fontSize: roomyDesk ? 16 : 13; fontWeight: 700 }
-          Grid {
-            columns: 2
-            gap: 4
-            for clue in category.cards key clue.value {
-              ReferenceCard { entry: clue; tint: tone; focused: clue.value == focus || tested.any(card => card.value == clue.value); personal: canNotebook ? get(game.notebook.marks, "${int(clue.value)}", null) : null }
-            }
-          }
-        }
-      }
-    }
-  }
-
   // Public letters arrive newest first from game.py; preserve their order.
   component LettersPanel(letters) {
     Column {
@@ -646,29 +610,6 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/9425
       }
       if phase == "board" || boardPanelOpen { Table { rows: rows; interactive: true } }
       if phase != "board" { LettersPanel { letters: letters } }
-    }
-  }
-
-  component DiscardPile(hand, count = 0, editable = false) {
-    let chosen = editable ? hand.find(c => c.value == choices.discard) : null
-    Row {
-      fill: width; gap: 5; padding: 4; align: center; radius: 7
-      border: 1; borderColor: editable && handAction == "discard" ? ash : rule
-      background: mix(panel, ash, editable && handAction == "discard" ? 0.20 : 0.05)
-      Row {
-        weight: 1; gap: 5; align: center
-        onTap: { if editable && queued != token { handAction = handAction == "discard" ? "send" : "discard"; detectiveHandOpen = true } }
-        if chosen.artwork != null && illustrated { Image { src: chosen.artwork; size: 26; radius: 3; fit: contain; label: chosen.label } }
-        else { Text { text: "▧"; fontSize: 19; color: ash } }
-        Text { text: chosen != null ? "Сброс: ${chosen.label}" : (editable && handAction == "discard" ? "Выбери карту для сброса" : "Стопка сброса"); color: parchment; font: sans; fontSize: 12; weight: 1; maxLines: 2 }
-        Text { text: "${count}"; color: dim; font: sans; fontSize: 11 }
-      }
-      if chosen != null {
-        Box {
-          padding: 5; onTap: { if queued != token { choices = remove(choices, "discard"); handAction = "send" } }
-          Text { text: "Отменить"; color: gold; fontSize: 11 }
-        }
-      }
     }
   }
 
@@ -1236,20 +1177,7 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/9425
     if atmospheric && art.back != null {
       Image { src: art.back; fill: width; height: 110; fit: contain; label: "Закрытое письмо" }
     } else {
-    Canvas {
-      fill: width; height: 76
-      let cx = width / 2
-      for i in range(2) {
-        rect(cx - 49 + i * 6, 13 + i * 5, 86, 52, radius: 5, fill: #422d3b)
-        rect(cx - 49 + i * 6, 13 + i * 5, 86, 52, radius: 5, stroke: #977454, width: 1)
-      }
-      rect(cx - 43, 8, 86, 52, radius: 5, fill: #d9b886)
-      path([[cx - 42, 10], [cx, 39], [cx + 42, 10]], stroke: #91634f, width: 1)
-      path([[cx - 42, 56], [cx - 13, 34]], stroke: #91634f, width: 1)
-      path([[cx + 42, 56], [cx + 13, 34]], stroke: #91634f, width: 1)
-      circle(cx, 38, 9, fill: #854e62)
-      circle(cx, 38, 5, stroke: #e3b7a0, width: 1)
-    }
+      Text { text: "✉"; color: gold; fontSize: 48; align: center }
     }
   }
 
@@ -1845,29 +1773,7 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/9425
     if atmospheric && art.back != null {
       Image { src: art.back; fill: width; height: 170; fit: contain; label: "Запечатанное досье" }
     } else {
-    Canvas {
-      fill: width
-      height: 118
-      let cx = width / 2
-      circle(cx, 57, 52, stroke: rule, width: 1)
-      circle(cx, 57, 40, stroke: rule, width: 1)
-      for i in range(3) {
-        let x1 = cx - 106 + i * 88
-        let y1 = i == 1 ? 9 : 27 + i * 29
-        line(x1 - 4, y1, x1 + 4, y1, stroke: gold, width: 1)
-        line(x1, y1 - 4, x1, y1 + 4, stroke: gold, width: 1)
-      }
-      rotate(-9, cx, 63) {
-        rect(cx - 56, 32, 112, 68, radius: 8, fill: ink)
-        rect(cx - 56, 27, 112, 68, radius: 8, fill: pale)
-        path([[cx - 56, 88], [cx, 55], [cx + 56, 88]], stroke: #9b6d5c, width: 1)
-        path([[cx - 55, 33], [cx, 73], [cx + 55, 33]], closed: true, fill: #eadaba)
-        path([[cx - 55, 33], [cx, 73], [cx + 55, 33]], stroke: #9b6d5c, width: 1)
-        circle(cx, 70, 11, fill: #854e62)
-        circle(cx, 70, 7, stroke: #c88c8c, width: 1)
-        circle(cx, 70, 2, fill: pale)
-      }
-    }
+      Text { text: "✉"; color: gold; fontSize: 64; align: center }
     }
   }
 

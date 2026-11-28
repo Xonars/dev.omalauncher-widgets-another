@@ -701,7 +701,7 @@ class GhostLettersRules(unittest.TestCase):
                      ROOT / "apps/xonars/ghost-letters/app.owl"):
             source = path.read_text()
             self.assertIn("component DetectiveHand(hand, editable = false)", source)
-            self.assertIn("component DiscardPile(hand, count = 0, editable = false)", source)
+            self.assertIn("choices = remove(choices, slot.key)", source)
             self.assertIn('notebookTab == "people" && game.investigation != null', source)
             self.assertNotIn('key: "", label: "Стол"', source)
             self.assertNotIn('key: "letters", label: "Письма"', source)
@@ -727,7 +727,7 @@ class GhostLettersRules(unittest.TestCase):
         for path in (ROOT / "local/phone-widgets/ghost-letters.owl",
                      ROOT / "apps/xonars/ghost-letters/app.owl"):
             source = path.read_text()
-            letters = source.split("  component LettersPanel(", 1)[1].split("  component DiscardPile(", 1)[0]
+            letters = source.split("  component LettersPanel(", 1)[1].split("  component LivingBoard(", 1)[0]
             self.assertIn("fill: width; height: livingMobile ? 21 : 32", letters)
             self.assertNotIn('text: "Все"', letters)
             self.assertIn('fontWeight: 700; weight: 1; maxLines: 1', letters)
@@ -1278,7 +1278,7 @@ class LivingTableUiTests(unittest.TestCase):
   def test_persistent_board_and_action_dock(self):
     for path in (ROOT / "local/phone-widgets/ghost-letters.owl", ROOT / "apps/xonars/ghost-letters/app.owl"):
         source = path.read_text()
-        board = source.split("component LivingBoard(rows, letters)", 1)[1].split("component DiscardPile", 1)[0]
+        board = source.split("component LivingBoard(rows, letters)", 1)[1].split("component TurnAction", 1)[0]
         self.assertLess(board.index("Table { rows: rows; interactive: true }"), board.index("LettersPanel { letters: letters }"))
         hand = source.split("component DetectiveHand(hand, editable = false)", 1)[1].split("component ChatComposer", 1)[0]
         self.assertIn("columns: min(5, max(1, len(hand)))", hand)
