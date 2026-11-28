@@ -1,7 +1,7 @@
 app "OWL Gallery" {
   title: "OWL Gallery"
   icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 5h38v38H5zM5 17h38M17 17v26M21 22h16M21 28h12M21 34h16"/></svg>"""
-  meta { owl: 8; description: "OWL Spatial design laboratory"; version: "0.1.0"; license: "MIT"; category: "dev" }
+  meta { owl: 8; description: "OWL Spatial design laboratory"; version: "0.1.1"; license: "MIT"; category: "dev" }
   state section = "Identity"
   state identity = "Spatial"
   state density = "Comfort"
@@ -21,13 +21,13 @@ app "OWL Gallery" {
   component Heading(context, label) {
     Column { fill: width; gap: 5
       Text { text: context; font: mono; fontSize: 11; color: accent }
-      Text { text: label; fontSize: 24; bold: true; color: foreground }
+      Text { font: sans; text: label; fontSize: 24; bold: true; color: foreground }
       Rule {}
     }
   }
   component Choice(label, active) {
-    Box { padding: [12, 8]; height: 44; align: center; background: active ? alpha(accent, 0.18) : surface; border: 1; borderColor: active ? accent : alpha(muted, 0.25); radius: 2 * corners
-      Text { text: label; color: active ? accent : foreground; fontSize: 14 }
+    Box { fill: width; padding: [4, 6]; height: 40; align: center; background: active ? alpha(accent, 0.18) : surface; border: 1; borderColor: active ? accent : alpha(muted, 0.25); radius: 2 * corners
+      Text { font: sans; text: label; color: active ? accent : foreground; fontSize: 12; align: center; fill: width; maxLines: 1 }
     }
   }
   component Navigation() {
@@ -35,14 +35,14 @@ app "OWL Gallery" {
       for item in sections {
         Row { fill: width; height: 44; gap: 8; align: center; background: section == item ? alpha(accent, 0.15) : surface; onTap: section = item
           Spacer { width: 3; fill: height; background: section == item ? accent : surface }
-          Text { text: item; color: section == item ? accent : foreground; fontSize: 14 }
+          Text { font: sans; text: item; color: section == item ? accent : foreground; fontSize: 14 }
         }
       }
     }
   }
   component Detail(label, valueText) {
     Row { fill: width; height: rowHeight; align: center; gap: 8
-      Text { text: label; weight: 1; color: foreground; fontSize: 14 }
+      Text { font: sans; text: label; weight: 1; color: foreground; fontSize: 14 }
       Text { text: valueText; color: accent; font: mono; fontSize: 12 }
     }
     Rule {}
@@ -53,14 +53,14 @@ app "OWL Gallery" {
         if identity != "Editorial" { Spacer { width: 3; height: 36; background: accent } }
         Column { weight: 1; gap: 3
           Text { text: "SYSTEM / RELEASE"; font: mono; fontSize: 11; color: accent }
-          Text { text: "Update available"; fontSize: identity == "Editorial" ? 26 : 20; bold: true }
+          Text { font: sans; text: "Update available"; fontSize: identity == "Editorial" ? 26 : 20; bold: true }
         }
       }
       Text { text: "1.4.0"; font: mono; fontSize: 28; color: foreground }
       Button { text: "Simulate download"; onTap: { status = "Downloaded"; progress = 100 } }
       Detail { label: "Installed"; valueText: "1.3.0" }
       Detail { label: "Channel"; valueText: "Stable" }
-      Text { text: status; color: accent; fontSize: 12 }
+      Text { font: sans; text: status; color: accent; fontSize: 12 }
     }
   }
   component Swatch(label, tint) {
@@ -73,14 +73,14 @@ app "OWL Gallery" {
     Column { fill: width; gap: spacing
       if section == "Identity" {
         Heading { context: "01 / IDENTITY"; label: "Three directions" }
-        Row { wrap: true; gap: 6
+        Grid { columns: 3; gap: 4
           for item in ["Spatial", "Editorial", "Instrumental"] {
             Box { onTap: identity = item
               Choice { label: item; active: identity == item }
             }
           }
         }
-        Text { text: identity == "Spatial" ? "Functional frames and visible boundaries." : identity == "Editorial" ? "Typography, rules and open space." : "Compact tools and direct actions."; color: muted; fontSize: 14 }
+        Text { font: sans; text: identity == "Spatial" ? "Functional frames and visible boundaries." : identity == "Editorial" ? "Typography, rules and open space." : "Compact tools and direct actions."; color: muted; fontSize: 14 }
         if identity == "Instrumental" {
           Row { gap: 6; fill: width
             Column { width: 48; gap: 4
@@ -93,7 +93,7 @@ app "OWL Gallery" {
       if section == "Foundations" {
         Heading { context: "02 / FOUNDATIONS"; label: "Type and geometry" }
         for size in [24, 18, 16, 15, 14, 12] {
-          Text { text: "OWL / " + str(size); fontSize: size; color: foreground }
+          Text { font: sans; text: "OWL / " + str(size); fontSize: size; color: foreground }
         }
         Rule {}
         for size in [4, 8, 12, 16, 24] {
@@ -112,13 +112,13 @@ app "OWL Gallery" {
         }
         Input { text: query; placeholder: "Type to test input"; onChange: query = value }
         Row { fill: width; gap: 8; align: center
-          Text { text: "Enabled"; weight: 1 }
+          Text { font: sans; text: "Enabled"; weight: 1 }
           Button { text: enabled ? "On" : "Off"; onTap: enabled = !enabled }
         }
         for item in ["Overview", "Library", "Settings"] {
           Row { fill: width; height: rowHeight; gap: 8; align: center; background: selected == item ? alpha(accent, 0.15) : surface; onTap: selected = item
             Spacer { width: 3; fill: height; background: selected == item ? accent : surface }
-            Text { text: item; color: selected == item ? accent : foreground }
+            Text { font: sans; text: item; color: selected == item ? accent : foreground }
           }
         }
         Row { gap: 6; wrap: true
@@ -132,10 +132,10 @@ app "OWL Gallery" {
             if progress < 100 { Spacer { weight: 100 - progress } }
           }
         }
-        Text { text: status; color: accent }
-        Text { text: "Success"; color: green }
-        Text { text: "Warning"; color: yellow }
-        Text { text: "Error"; color: red }
+        Text { font: sans; text: status; color: accent }
+        Text { font: sans; text: "Success"; color: green }
+        Text { font: sans; text: "Warning"; color: yellow }
+        Text { font: sans; text: "Error"; color: red }
       }
       if section == "Patterns" {
         Heading { context: "04 / PATTERNS"; label: "Reference interfaces" }
@@ -143,11 +143,11 @@ app "OWL Gallery" {
         Heading { context: "LIBRARY / PACKAGES"; label: "APK Share" }
         for item in ["OMA Another", "Cassette", "OWL Gallery"] { Detail { label: item; valueText: "APK" } }
         Heading { context: "MEDIA / PLAYER"; label: "Cassette" }
-        Text { text: "Midnight drive"; fontSize: 20 }
+        Text { font: sans; text: "Midnight drive"; fontSize: 20 }
         Row { gap: 8
           for item in ["Previous", "Play", "Next"] { Button { text: item; onTap: status = item } }
         }
-        Text { text: status; color: muted }
+        Text { font: sans; text: status; color: muted }
       }
       if section == "Adaptive" {
         Heading { context: "05 / ADAPTIVE"; label: "Live layout" }
@@ -164,14 +164,14 @@ app "OWL Gallery" {
           for item in ["Navigator", "Content", "Inspector"] {
             Column { padding: spacing; gap: 8; background: surface; border: 1; borderColor: muted
               Text { text: item; color: accent; font: mono }
-              Text { text: "Functional area"; fontSize: 14 }
+              Text { font: sans; text: "Functional area"; fontSize: 14 }
             }
           }
         }
       }
       if section == "Theme" {
         Heading { context: "06 / THEME"; label: "Live Omarchy palette" }
-        Text { text: "Change the active workspace theme in OMA Another and return here."; color: muted; fontSize: 14 }
+        Text { font: sans; text: "Change the active workspace theme in OMA Another and return here."; color: muted; fontSize: 14 }
         Grid { fill: width; columns: wide ? 4 : 2; gap: spacing
           Swatch { label: "background"; tint: background }
           Swatch { label: "surface"; tint: surface }
@@ -187,10 +187,7 @@ app "OWL Gallery" {
     }
   }
   Column { fill: true; padding: 12; gap: 10
-    Row { fill: width; align: center; gap: 8
-      Text { text: "OWL / DESIGN LAB"; font: mono; color: accent; weight: 1; fontSize: 13 }
-      Text { text: "0.1.0"; font: mono; color: muted; fontSize: 11 }
-    }
+    Text { text: "OWL / DESIGN LAB · 0.1.1"; font: mono; color: accent; fontSize: 12; fill: width; maxLines: 1 }
     Rule {}
     if wide {
       Row { weight: 1; fill: width; gap: 12
@@ -198,7 +195,7 @@ app "OWL Gallery" {
         Column { weight: 1; fill: height; scroll: true; Content {} }
       }
     } else {
-      Row { fill: width; wrap: true; gap: 4
+      Grid { columns: 3; gap: 4
         for item in sections {
           Box { onTap: section = item
             Choice { label: item; active: section == item }
