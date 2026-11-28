@@ -1,7 +1,7 @@
 app "OWL Gallery" {
   title: "OWL Gallery"
   icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 5h38v38H5zM5 17h38M17 17v26M21 22h16M21 28h12M21 34h16"/></svg>"""
-  meta { owl: 8; description: "OWL Spatial design laboratory"; version: "0.4.0"; license: "MIT"; category: "dev" }
+  meta { owl: 10; description: "OWL Spatial design laboratory"; version: "0.5.0"; license: "MIT"; category: "dev" }
   state section = "Identity"
   state identity = "Unified"
   state density = "Comfort"
@@ -14,68 +14,97 @@ app "OWL Gallery" {
   state releaseStatus = "Ready"
   state mediaStatus = "Paused"
   state family = "Actions"
+  state familyPicker = false
   state checked = false
   state menuOpen = false
   state tab = "Overview"
   state region = "Content"
-  let spaceXs = 4
-  let spaceSm = 8
-  let spaceMd = 12
-  let spaceLg = 16
-  let spaceXl = 24
-  let textBody = 14
-  let textTitle = 24
-  let touchMin = 48
-  let markerWidth = 3
+  let owlUiSpaceXs = 4
+  let owlUiSpaceSm = 8
+  let owlUiSpaceMd = 12
+  let owlUiSpaceLg = 16
+  let owlUiSpaceXl = 24
+  let owlUiTextBody = 14
+  let owlUiTextTitle = 24
+  let owlUiTouchMin = 48
+  let owlUiMarkerWidth = 3
+  let owlUiRuleWidth = 1
+  let owlUiBreakpointMedium = 600
+  let owlUiBreakpointExpanded = 840
   let sections = ["Identity", "Foundations", "Components", "Patterns", "Adaptive", "Theme"]
-  let wide = (screenWidth ?? 360) >= 600
-  let large = (screenWidth ?? 360) >= 840
-  let spacing = density == "Compact" ? spaceSm : spaceMd
+  let wide = (screenWidth ?? 360) >= owlUiBreakpointMedium
+  let large = (screenWidth ?? 360) >= owlUiBreakpointExpanded
+  let spacing = density == "Compact" ? owlUiSpaceSm : owlUiSpaceMd
   let rowHeight = density == "Compact" ? 40 : 44
-  component Rule() {
-    Spacer { height: 1; fill: width; background: alpha(muted, 0.35) }
+  component OwlRule() {
+    Spacer { height: owlUiRuleWidth; fill: width; background: alpha(muted, 0.35) }
   }
-  component Heading(context, label) {
+  component OwlHeading(context, label) {
     Column { fill: width; gap: 5
       Text { text: context; font: mono; fontSize: 11; color: accent }
-      Text { font: sans; text: label; fontSize: 24; bold: true; color: foreground }
-      Rule {}
+      Text { font: sans; text: label; fontSize: owlUiTextTitle; bold: true; color: foreground }
+      OwlRule {}
     }
   }
-  component Choice(label, active) {
-    Column { fill: width; gap: 0; height: touchMin
-      Box { fill: width; height: 45; align: center; background: active ? alpha(accent, 0.10) : alpha(surface, 0)
+  component OwlChoice(label, active) {
+    Column { fill: width; gap: 0; height: owlUiTouchMin
+      Box { fill: width; height: owlUiTouchMin - owlUiMarkerWidth; align: center; background: active ? alpha(accent, 0.10) : alpha(surface, 0)
         Text { font: sans; text: label; color: active ? accent : foreground; fontSize: 12; align: center; fill: width; maxLines: 1 }
       }
-      Spacer { fill: width; height: 3; background: active ? accent : alpha(muted, 0.25) }
+      Spacer { fill: width; height: owlUiMarkerWidth; background: active ? accent : alpha(muted, 0) }
+    }
+  }
+  component OwlDetail(label, valueText) {
+    Grid { columns: 2; gap: 8
+      Text { text: label; font: sans; fontSize: owlUiTextBody; fill: width }
+      Text { text: valueText; font: mono; fontSize: 12; color: accent; fill: width; align: end }
+    }
+    OwlRule {}
+  }
+  component OwlAction(label, role) {
+    Box { fill: width; height: owlUiTouchMin; align: center; padding: 6; background: role == "primary" ? accent : role == "disabled" ? surface : background; border: 1; borderColor: role == "danger" ? red : role == "disabled" ? muted : accent; radius: 2 * corners
+      Text { text: label; font: sans; fontSize: owlUiTextBody; bold: role == "primary"; color: role == "primary" ? background : role == "danger" ? red : role == "disabled" ? muted : accent; fill: width; align: center }
+    }
+  }
+  component OwlFeedback(label, tint) {
+    Row { fill: width; height: 44; gap: 8; background: surface; align: center
+      Spacer { width: owlUiMarkerWidth; height: 44; background: tint }
+      Text { text: label; font: sans; color: tint; fontSize: owlUiTextBody }
+    }
+  }
+  component OwlToggle(active) {
+    Row { width: 64; height: 26; gap: 4; padding: 3; border: 1; borderColor: active ? accent : muted; align: center
+      if active { Text { text: "ON"; font: mono; fontSize: 10; weight: 1; align: center } }
+      Box { width: 24; height: 18; background: active ? accent : muted }
+      if !active { Text { text: "OFF"; font: mono; fontSize: 10; weight: 1; align: center } }
+    }
+  }
+  component OwlCheckbox(active) {
+    Box { width: 22; height: 22; align: center; border: 1; borderColor: accent; background: active ? accent : background
+      Text { text: active ? "✓" : ""; color: background; font: sans; align: center }
+    }
+  }
+  component OwlMenuItem(label, glyph) {
+    Row { fill: width; height: owlUiTouchMin; gap: owlUiSpaceMd; padding: [owlUiSpaceSm, 0]; align: center
+      Text { text: glyph; font: sans; color: accent; fontSize: 16; width: 24; align: center }
+      Text { text: label; font: sans; fontSize: owlUiTextBody; color: foreground }
+    }
+  }
+  component OwlDialogHeading(label, description) {
+    Column { fill: width; gap: owlUiSpaceSm
+      Text { text: label; font: sans; fontSize: 18; bold: true }
+      Text { text: description; font: sans; color: muted; fontSize: owlUiTextBody }
+      OwlRule {}
     }
   }
   component Navigation() {
     Column { gap: 4; fill: width
       for item in sections {
-        Row { fill: width; height: 44; gap: 8; align: center; background: section == item ? alpha(accent, 0.15) : surface; onTap: { section = item; confirm = false; menuOpen = false }
+        Row { fill: width; height: 44; gap: 8; align: center; background: section == item ? alpha(accent, 0.15) : surface; onTap: { section = item; confirm = false; menuOpen = false; familyPicker = false }
           Spacer { width: 3; fill: height; background: section == item ? accent : surface }
           Text { font: sans; text: item; color: section == item ? accent : foreground; fontSize: 14 }
         }
       }
-    }
-  }
-  component Detail(label, valueText) {
-    Grid { columns: 2; gap: 8
-      Text { text: label; font: sans; fontSize: 14; fill: width }
-      Text { text: valueText; font: mono; fontSize: 12; color: accent; fill: width; align: end }
-    }
-    Rule {}
-  }
-  component Action(label, role) {
-    Box { fill: width; height: touchMin; align: center; padding: 6; background: role == "primary" ? accent : role == "disabled" ? surface : background; border: 1; borderColor: role == "danger" ? red : role == "disabled" ? muted : accent; radius: 2 * corners
-      Text { text: label; font: sans; fontSize: 14; bold: role == "primary"; color: role == "primary" ? background : role == "danger" ? red : role == "disabled" ? muted : accent; fill: width; align: center }
-    }
-  }
-  component Feedback(label, tint) {
-    Row { fill: width; height: 44; gap: 8; background: surface; align: center
-      Spacer { width: 3; height: 44; background: tint }
-      Text { text: label; font: sans; color: tint; fontSize: 14 }
     }
   }
   component Release() {
@@ -88,10 +117,10 @@ app "OWL Gallery" {
         }
       }
       Text { text: "1.4.0"; font: mono; fontSize: 28; color: foreground }
-      Detail { label: "Installed"; valueText: "1.3.0" }
-      Detail { label: "Channel"; valueText: "Stable" }
+      OwlDetail { label: "Installed"; valueText: "1.3.0" }
+      OwlDetail { label: "Channel"; valueText: "Stable" }
       Box { fill: width; onTap: { releaseStatus = "Downloaded" }
-        Action { label: "Simulate download"; role: "primary" }
+        OwlAction { label: "Simulate download"; role: "primary" }
       }
       Text { font: sans; text: releaseStatus; color: accent; fontSize: 12 }
     }
@@ -105,11 +134,11 @@ app "OWL Gallery" {
   component Content() {
     Column { fill: width; gap: spacing
       if section == "Identity" {
-        Heading { context: "01 / IDENTITY"; label: "Spatial identity" }
+        OwlHeading { context: "01 / IDENTITY"; label: "Spatial identity" }
         Grid { columns: 2; gap: 4
           for item in ["Unified", "Spatial", "Editorial", "Instrumental"] {
             Box { onTap: identity = item
-              Choice { label: item; active: identity == item }
+              OwlChoice { label: item; active: identity == item }
             }
           }
         }
@@ -124,17 +153,17 @@ app "OWL Gallery" {
         } else { Release {} }
       }
       if section == "Foundations" {
-        Heading { context: "02 / FOUNDATIONS"; label: "Type and geometry" }
-        Text { text: "Title / 24"; font: sans; fontSize: textTitle; bold: true }
+        OwlHeading { context: "02 / FOUNDATIONS"; label: "Type and geometry" }
+        Text { text: "Title / 24"; font: sans; fontSize: owlUiTextTitle; bold: true }
         Text { text: "Heading / 18"; font: sans; fontSize: 18; bold: true }
         Text { text: "Emphasis / 16"; font: sans; fontSize: 16 }
         Text { text: "Label / 15"; font: sans; fontSize: 15 }
-        Text { text: "Body / 14"; font: sans; fontSize: textBody }
+        Text { text: "Body / 14"; font: sans; fontSize: owlUiTextBody }
         Text { text: "CAPTION / 12"; font: mono; fontSize: 12; color: muted }
-        Rule {}
-        Detail { label: "Touch target"; valueText: str(touchMin) + " dp" }
-        Detail { label: "Marker"; valueText: str(markerWidth) + " dp" }
-        for size in [spaceXs, spaceSm, spaceMd, spaceLg, spaceXl] {
+        OwlRule {}
+        OwlDetail { label: "Touch target"; valueText: str(owlUiTouchMin) + " dp" }
+        OwlDetail { label: "Marker"; valueText: str(owlUiMarkerWidth) + " dp" }
+        for size in [owlUiSpaceXs, owlUiSpaceSm, owlUiSpaceMd, owlUiSpaceLg, owlUiSpaceXl] {
           Row { gap: 8; align: center
             Box { width: size * 4; height: 12; background: accent }
             Text { text: str(size); font: mono; color: muted }
@@ -142,109 +171,114 @@ app "OWL Gallery" {
         }
       }
       if section == "Components" {
-        Heading { context: "03 / COMPONENTS"; label: "Component library" }
-        Grid { columns: 3; gap: spaceXs
-          for item in ["Actions", "Input", "Navigation", "Data", "Feedback", "Overlays", "Layout", "Identity"] {
-            Box { onTap: { family = item; confirm = false; menuOpen = false }; Choice { label: item; active: family == item } }
+        OwlHeading { context: "03 / COMPONENTS"; label: "Component library" }
+        if !wide {
+          Box { onTap: { familyPicker = !familyPicker; confirm = false; menuOpen = false }
+            OwlAction { label: family + (familyPicker ? "  ▴" : "  ▾"); role: "secondary" }
+          }
+        }
+        if wide || familyPicker {
+          Grid { columns: 2; gap: owlUiSpaceXs
+            for item in ["Actions", "Input", "Navigation", "Data", "Feedback", "Overlays", "Layout", "Identity"] {
+              Box { onTap: { family = item; familyPicker = false; confirm = false; menuOpen = false }; OwlChoice { label: item; active: family == item } }
+            }
           }
         }
         if family == "Actions" {
-          Heading { context: "ACTIONS / ROLES"; label: "Buttons" }
-          Grid { columns: 2; gap: spaceSm
-            Box { onTap: status = "Primary action"; Action { label: "Primary"; role: "primary" } }
-            Box { onTap: status = "Secondary action"; Action { label: "Secondary"; role: "secondary" } }
-            Box { onTap: { menuOpen = false; confirm = true }; Action { label: "Reset"; role: "danger" } }
-            Action { label: "Disabled"; role: "disabled" }
+          OwlHeading { context: "ACTIONS / ROLES"; label: "Buttons" }
+          Grid { columns: 2; gap: owlUiSpaceSm
+            Box { onTap: status = "Primary action"; OwlAction { label: "Primary"; role: "primary" } }
+            Box { onTap: status = "Secondary action"; OwlAction { label: "Secondary"; role: "secondary" } }
+            Box { onTap: { menuOpen = false; confirm = true }; OwlAction { label: "Reset"; role: "danger" } }
+            OwlAction { label: "Disabled"; role: "disabled" }
           }
           Text { text: status; font: sans; color: muted }
-          Row { fill: width; height: touchMin; align: center; gap: spaceSm; onTap: enabled = !enabled
+          Row { fill: width; height: owlUiTouchMin; align: center; gap: owlUiSpaceSm; onTap: enabled = !enabled
             Text { text: "Enabled"; font: sans; weight: 1 }
-            Row { width: 64; height: 26; gap: 4; padding: 3; border: 1; borderColor: enabled ? accent : muted; align: center
-              if enabled { Text { text: "ON"; font: mono; fontSize: 10; weight: 1; align: center } }
-              Box { width: 24; height: 18; background: enabled ? accent : muted }
-              if !enabled { Text { text: "OFF"; font: mono; fontSize: 10; weight: 1; align: center } }
-            }
+            OwlToggle { active: enabled }
           }
         }
         if family == "Input" {
-          Heading { context: "INPUT / VALUES"; label: "Fields and controls" }
-          Text { text: "Search"; font: sans; fontSize: textBody }
+          OwlHeading { context: "INPUT / VALUES"; label: "Fields and controls" }
+          Text { text: "Search"; font: sans; fontSize: owlUiTextBody }
           Input { text: query; placeholder: "Find application"; onChange: query = value }
-          Detail { label: "Value"; valueText: query == "" ? "Empty" : query }
-          Row { fill: width; height: touchMin; gap: spaceSm; align: center; onTap: checked = !checked
-            Box { width: 22; height: 22; align: center; border: 1; borderColor: accent; background: checked ? accent : background
-              Text { text: checked ? "✓" : ""; color: background; font: sans; align: center }
-            }
+          OwlDetail { label: "Value"; valueText: query == "" ? "Empty" : query }
+          Row { fill: width; height: owlUiTouchMin; gap: owlUiSpaceSm; align: center; onTap: checked = !checked
+            OwlCheckbox { active: checked }
             Text { text: "Remember selection"; font: sans }
           }
-          Text { text: "Stepper"; font: sans; fontSize: textBody }
-          Row { fill: width; gap: spaceSm; align: center
+          Text { text: "Stepper"; font: sans; fontSize: owlUiTextBody }
+          Row { fill: width; gap: owlUiSpaceSm; align: center
             Spacer { weight: 1 }
-            Box { width: touchMin; onTap: progress = max(0, progress - 10); Action { label: "-"; role: "secondary" } }
-            Box { width: 64; height: touchMin; align: center; Text { text: str(progress) + "%"; font: mono; fill: width; align: center } }
-            Box { width: touchMin; onTap: progress = min(100, progress + 10); Action { label: "+"; role: "secondary" } }
+            Box { width: owlUiTouchMin; onTap: progress = max(0, progress - 10); OwlAction { label: "-"; role: "secondary" } }
+            Box { width: 64; height: owlUiTouchMin; align: center; Text { text: str(progress) + "%"; font: mono; fill: width; align: center } }
+            Box { width: owlUiTouchMin; onTap: progress = min(100, progress + 10); OwlAction { label: "+"; role: "secondary" } }
           }
         }
         if family == "Navigation" {
-          Heading { context: "NAVIGATION / CONTEXT"; label: "Tabs and selection" }
+          OwlHeading { context: "NAVIGATION / CONTEXT"; label: "Tabs and selection" }
           Text { text: "Library / " + tab; font: mono; color: accent }
-          Grid { columns: 3; gap: spaceXs
+          Grid { columns: 3; gap: owlUiSpaceXs
             for item in ["Overview", "Files", "Settings"] {
-              Box { onTap: tab = item; Choice { label: item; active: tab == item } }
+              Box { onTap: tab = item; OwlChoice { label: item; active: tab == item } }
             }
           }
           for item in ["Overview", "Library", "Settings"] {
-            Row { fill: width; height: rowHeight; gap: spaceSm; align: center; background: selected == item ? alpha(accent, 0.15) : surface; onTap: selected = item
-              Spacer { width: markerWidth; height: rowHeight; background: selected == item ? accent : surface }
+            Row { fill: width; height: rowHeight; gap: owlUiSpaceSm; align: center; background: selected == item ? alpha(accent, 0.15) : surface; onTap: selected = item
+              Spacer { width: owlUiMarkerWidth; height: rowHeight; background: selected == item ? accent : surface }
               Text { text: item; font: sans; color: selected == item ? accent : foreground }
             }
           }
-          Detail { label: "Selection"; valueText: selected }
+          OwlDetail { label: "Selection"; valueText: selected }
         }
         if family == "Data" {
-          Heading { context: "DATA / COLLECTION"; label: "Structured information" }
-          Detail { label: "Application"; valueText: "Status / version" }
-          Detail { label: "OMA Another"; valueText: "Installed" }
-          Detail { label: "OWL Gallery"; valueText: "0.4.0" }
-          Detail { label: "Cassette"; valueText: "Available" }
-          Feedback { label: "3 packages"; tint: accent }
+          OwlHeading { context: "DATA / COLLECTION"; label: "Structured information" }
+          OwlDetail { label: "Application"; valueText: "Status / version" }
+          OwlDetail { label: "OMA Another"; valueText: "Installed" }
+          OwlDetail { label: "OWL Gallery"; valueText: "0.5.0" }
+          OwlDetail { label: "Cassette"; valueText: "Available" }
+          OwlFeedback { label: "3 packages"; tint: accent }
         }
         if family == "Feedback" {
-          Heading { context: "FEEDBACK / STATUS"; label: "System messages" }
-          Feedback { label: "✓ Success / changes applied"; tint: green }
-          Feedback { label: "! Warning / review required"; tint: yellow }
-          Feedback { label: "× Error / action failed"; tint: red }
-          Feedback { label: "Working / " + str(progress) + "%"; tint: accent }
+          OwlHeading { context: "FEEDBACK / STATUS"; label: "System messages" }
+          OwlFeedback { label: "✓ Success / changes applied"; tint: green }
+          OwlFeedback { label: "! Warning / review required"; tint: yellow }
+          OwlFeedback { label: "× Error / action failed"; tint: red }
+          OwlFeedback { label: "Working / " + str(progress) + "%"; tint: accent }
           Box { fill: width; height: 6; background: surface
             Row { fill: width; gap: 0
               if progress > 0 { Box { weight: progress; height: 6; background: accent } }
               if progress < 100 { Spacer { weight: 100 - progress } }
             }
           }
-          Column { fill: width; padding: spaceLg; gap: spaceSm; border: 1; borderColor: muted
+          Column { fill: width; padding: owlUiSpaceLg; gap: owlUiSpaceSm; border: 1; borderColor: muted
             Text { text: "No results"; font: sans; fontSize: 18; bold: true }
             Text { text: "Try another search or clear the filter."; font: sans; color: muted }
-            Box { onTap: { query = ""; family = "Input" }; Action { label: "Clear filter"; role: "secondary" } }
+            Box { onTap: { query = ""; family = "Input" }; OwlAction { label: "Clear filter"; role: "secondary" } }
           }
         }
         if family == "Overlays" {
-          Heading { context: "OVERLAYS / DECISIONS"; label: "Confirmation and menu" }
-          Box { onTap: { menuOpen = false; confirm = true }; Action { label: "Open confirmation"; role: "secondary" } }
-          Box { onTap: { confirm = false; menuOpen = !menuOpen }; Action { label: "Context menu"; role: "secondary" } }
-          if menuOpen {
-            Column { fill: width; padding: spaceSm; gap: spaceXs; background: surface; border: 1; borderColor: accent
-              for item in ["Open", "Rename", "Close"] {
-                Box { onTap: { status = item; menuOpen = false }; Action { label: item; role: "secondary" } }
+          OwlHeading { context: "OVERLAYS / DECISIONS"; label: "Confirmation and menu" }
+          Box { onTap: { menuOpen = false; confirm = true }; OwlAction { label: "Open confirmation"; role: "secondary" } }
+          Column { fill: width; gap: 0
+            Box { onTap: { confirm = false; menuOpen = !menuOpen }; OwlAction { label: "Context menu"; role: "secondary" } }
+            Popup { visible: menuOpen; onDismiss: menuOpen = false; position: below
+              Column { width: 224; padding: owlUiSpaceSm; gap: 0; background: surface; border: 1; borderColor: accent
+                Box { onTap: { status = "Open"; menuOpen = false }; OwlMenuItem { label: "Open"; glyph: "↗" } }
+                OwlRule {}
+                Box { onTap: { status = "Rename"; menuOpen = false }; OwlMenuItem { label: "Rename"; glyph: "✎" } }
+                OwlRule {}
+                Box { onTap: { status = "Close"; menuOpen = false }; OwlMenuItem { label: "Close"; glyph: "×" } }
               }
             }
           }
           Text { text: status; font: sans; color: muted }
         }
         if family == "Layout" {
-          Heading { context: "LAYOUT / REGIONS"; label: "Functional frames" }
-          Grid { columns: wide ? 3 : 1; gap: spaceSm
+          OwlHeading { context: "LAYOUT / REGIONS"; label: "Functional frames" }
+          Grid { columns: wide ? 3 : 1; gap: owlUiSpaceSm
             for item in ["Navigator", "Content", "Inspector"] {
-              Column { fill: width; padding: spaceMd; gap: spaceSm; background: surface; border: 1; borderColor: muted
+              Column { fill: width; padding: owlUiSpaceMd; gap: owlUiSpaceSm; background: surface; border: 1; borderColor: muted
                 Text { text: item; font: mono; color: accent }
                 Text { text: "Workspace region"; font: sans }
               }
@@ -252,26 +286,25 @@ app "OWL Gallery" {
           }
         }
         if family == "Identity" {
-          Heading { context: "IDENTITY / SIGNATURE"; label: "Marker and heading" }
+          OwlHeading { context: "IDENTITY / SIGNATURE"; label: "Marker and heading" }
           Release {}
         }
-        if confirm {
-          Column { fill: width; padding: spaceMd; gap: spaceSm; background: surface; border: 1; borderColor: red
-            Text { text: "Reset demo state?"; font: sans; bold: true }
-            Text { text: "This clears the component examples only."; font: sans; color: muted }
-            Grid { columns: 2; gap: spaceSm
-              Box { onTap: confirm = false; Action { label: "Cancel"; role: "secondary" } }
-              Box { onTap: { status = "Ready"; progress = 35; query = ""; enabled = true; checked = false; selected = "Overview"; tab = "Overview"; confirm = false }; Action { label: "Reset"; role: "danger" } }
+        Popup { visible: confirm; onDismiss: confirm = false; position: above
+          Column { width: min(320, (screenWidth ?? 360) - 40); padding: owlUiSpaceMd; gap: owlUiSpaceSm; background: surface; border: 1; borderColor: muted
+            OwlDialogHeading { label: "Reset demo state?"; description: "This clears the component examples only." }
+            Grid { columns: 2; gap: owlUiSpaceSm
+              Box { onTap: confirm = false; OwlAction { label: "Cancel"; role: "secondary" } }
+              Box { onTap: { status = "Ready"; progress = 35; query = ""; enabled = true; checked = false; selected = "Overview"; tab = "Overview"; confirm = false }; OwlAction { label: "Reset"; role: "danger" } }
             }
           }
         }
       }
       if section == "Patterns" {
-        Heading { context: "04 / PATTERNS"; label: "Reference interfaces" }
+        OwlHeading { context: "04 / PATTERNS"; label: "Reference interfaces" }
         Release {}
-        Heading { context: "LIBRARY / PACKAGES"; label: "APK Share" }
-        for item in ["OMA Another", "Cassette", "OWL Gallery"] { Detail { label: item; valueText: "APK" } }
-        Heading { context: "MEDIA / PLAYER"; label: "Cassette" }
+        OwlHeading { context: "LIBRARY / PACKAGES"; label: "APK Share" }
+        for item in ["OMA Another", "Cassette", "OWL Gallery"] { OwlDetail { label: item; valueText: "APK" } }
+        OwlHeading { context: "MEDIA / PLAYER"; label: "Cassette" }
         Text { font: sans; text: "Midnight drive"; fontSize: 20 }
         Row { gap: 8
           for item in ["Previous", "Play", "Next"] { Button { text: item; onTap: mediaStatus = item } }
@@ -279,43 +312,43 @@ app "OWL Gallery" {
         Text { font: sans; text: mediaStatus; color: muted }
       }
       if section == "Adaptive" {
-        Heading { context: "05 / ADAPTIVE"; label: "Live layout" }
-        Detail { label: "Screen width"; valueText: str(screenWidth ?? 360) }
-        Detail { label: "Layout"; valueText: large ? "Expanded" : wide ? "Medium" : "Compact" }
+        OwlHeading { context: "05 / ADAPTIVE"; label: "Live layout" }
+        OwlDetail { label: "Screen width"; valueText: str(screenWidth ?? 360) }
+        OwlDetail { label: "Layout"; valueText: large ? "Expanded" : wide ? "Medium" : "Compact" }
         Grid { columns: 2; gap: 6
           for item in ["Compact", "Comfort"] {
             Box { onTap: density = item
-              Choice { label: item; active: density == item }
+              OwlChoice { label: item; active: density == item }
             }
           }
         }
         if !large {
-          Grid { columns: 3; gap: spaceXs
+          Grid { columns: 3; gap: owlUiSpaceXs
             for item in ["Navigator", "Content", "Inspector"] {
-              Box { onTap: region = item; Choice { label: item; active: region == item } }
+              Box { onTap: region = item; OwlChoice { label: item; active: region == item } }
             }
           }
         }
         Grid { fill: width; columns: large ? 3 : wide ? 2 : 1; gap: spacing
           for item in ["Navigator", "Content", "Inspector"] {
-            if large || item == region || (wide && item == "Content") {
-              Column { fill: width; padding: spacing; gap: spaceSm; background: surface; border: 1; borderColor: item == region ? accent : muted
+            if large || item == region || (wide && (item == "Content" || (region == "Content" && item == "Navigator"))) {
+              Column { fill: width; padding: spacing; gap: owlUiSpaceSm; background: surface; border: 1; borderColor: item == region ? accent : muted
                 Text { text: item; color: accent; font: mono }
-                Rule {}
+                OwlRule {}
                 if item == "Navigator" {
                   for entry in ["Overview", "Library", "Settings"] {
-                    Box { onTap: { selected = entry; region = "Content" }; Choice { label: entry; active: selected == entry } }
+                    Box { onTap: { selected = entry; region = "Content" }; OwlChoice { label: entry; active: selected == entry } }
                   }
                 }
                 if item == "Content" {
                   Text { text: selected; font: sans; fontSize: 18; bold: true }
                   Text { text: "Workspace content"; font: sans }
-                  Box { onTap: region = "Inspector"; Action { label: "Inspect"; role: "secondary" } }
+                  Box { onTap: region = "Inspector"; OwlAction { label: "Inspect"; role: "secondary" } }
                 }
                 if item == "Inspector" {
-                  Detail { label: "Selection"; valueText: selected }
-                  Detail { label: "Density"; valueText: density }
-                  Box { onTap: region = "Content"; Action { label: "Back to content"; role: "secondary" } }
+                  OwlDetail { label: "Selection"; valueText: selected }
+                  OwlDetail { label: "Density"; valueText: density }
+                  Box { onTap: region = "Content"; OwlAction { label: "Back to content"; role: "secondary" } }
                 }
               }
             }
@@ -323,7 +356,7 @@ app "OWL Gallery" {
         }
       }
       if section == "Theme" {
-        Heading { context: "06 / THEME"; label: "Live Omarchy palette" }
+        OwlHeading { context: "06 / THEME"; label: "Live Omarchy palette" }
         Text { font: sans; text: "Change the active workspace theme in OMA Another and return here."; color: muted; fontSize: 14 }
         Grid { fill: width; columns: wide ? 4 : 2; gap: spacing
           Swatch { label: "background"; tint: background }
@@ -340,8 +373,8 @@ app "OWL Gallery" {
     }
   }
   Column { fill: true; padding: 12; gap: 10
-    Text { text: "OWL / DESIGN LAB · 0.4.0"; font: mono; color: accent; fontSize: 12; fill: width; maxLines: 1 }
-    Rule {}
+    Text { text: "OWL / DESIGN LAB · 0.5.0"; font: mono; color: accent; fontSize: 12; fill: width; maxLines: 1 }
+    OwlRule {}
     if wide {
       Row { weight: 1; fill: width; gap: 12
         Column { width: 160; fill: height; scroll: true; Navigation {} }
@@ -350,8 +383,8 @@ app "OWL Gallery" {
     } else {
       Grid { columns: 3; gap: 4
         for item in sections {
-          Box { onTap: { section = item; confirm = false; menuOpen = false }
-            Choice { label: item; active: section == item }
+          Box { onTap: { section = item; confirm = false; menuOpen = false; familyPicker = false }
+            OwlChoice { label: item; active: section == item }
           }
         }
       }
