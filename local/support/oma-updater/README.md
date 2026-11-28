@@ -22,3 +22,6 @@ local-changes.md — исторический журнал архивной ве
 Проверка: python ~/.local/share/oma-updater/test_updater.py
 
 28.10.2026: восстановлен исходный debug.keystore из предоставленного архива; сертификат проверен. Адаптация Gradle принимает уже настроенный ARM64-форк, проверяет applicationId dev.omalauncher.another. Выходные APK называются omalauncher-another-*.apk.
+
+## 2.0
+Eight stages, separate test XML summaries, lint and pinned APK verification. Local install.py verifies the artifact and invokes the Android approval bridge. The maintenance.lock is shared with release operations. Same-version local rebuilds are allowed; downgrades are rejected.

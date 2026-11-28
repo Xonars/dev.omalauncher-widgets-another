@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Local OMA build worker. Builds APKs for installation through the host bridge; source checkout stays unchanged."""
 import fcntl, hashlib, json, os, re, shutil, signal, subprocess, sys, time, uuid
+import xml.etree.ElementTree as ET
 from pathlib import Path
 BASE=Path('/root/.local/share/oma-updater')
 CACHE=Path('/root/.cache/oma-updater'); CACHE.mkdir(parents=True,exist_ok=True)
@@ -77,10 +78,33 @@ def adapt_build(folder):
     gradle.write_text(text)
 
 
+STEPS = ['Исходники', 'Резервная копия', 'Подготовка', 'Сборка APK', 'Тесты приложения', 'Тесты OWL', 'Проверка кода', 'Проверка APK']
+
+def test_summary(folder, module):
+    result = dict(tests=0, failures=0, errors=0, skipped=0, suites=0)
+    for path in (folder/module/'build/test-results').glob('**/TEST-*.xml'):
+        suite = ET.parse(path).getroot()
+        for key in ('tests','failures','errors','skipped'):
+            result[key] += int(suite.get(key, 0))
+        result['suites'] += 1
+    return result
+
 def stage(number, text):
+    old = read()
+    durations = old.get('stage_durations') or {}
+    if old.get('stage') and old['stage'] != number:
+        durations[str(old['stage'])] = max(0, int(time.time()) - old.get('stage_started', int(time.time())))
+    save(stage_durations=durations)
     save(phase='busy',stage=number,message=text,
          stage_started=read().get('stage_started', int(time.time())) if read().get('stage') == number else int(time.time()))
 def worker(action):
+    with (CACHE/'maintenance.lock').open('w') as common:
+        try: fcntl.flock(common,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:
+            save(pid=0,phase='error',error='Другая операция обслуживания выполняется'); return
+        build_worker(action)
+
+def build_worker(action):
     with (CACHE/'launch.lock').open('w') as launch:
         fcntl.flock(launch,fcntl.LOCK_EX)
     with (CACHE/'worker.lock').open('w') as lock:
@@ -89,7 +113,7 @@ def worker(action):
         try:
             save(pid=os.getpid(),phase='busy',action=action,stage=1,stage_started=int(time.time()),
                  started_at=read().get('started_at') if read().get('pid') == os.getpid() else int(time.time()),
-                 finished_at=None,message='Проверка upstream main',error='')
+                 finished_at=None,message='Проверка origin/main',error='',steps=STEPS,stage_durations={},test_results={},checks={},pending_merge=None)
             run(['git','fetch','--no-tags','origin','main'],timeout=120)
             remote=run(['git','rev-parse','refs/remotes/origin/main'])
             local=remote
@@ -142,24 +166,36 @@ def worker(action):
             gradle.write_text(text)
             save(generated_files={name:hashlib.sha256((folder/name).read_bytes()).hexdigest() for name in ['scripts/fetch-proot.sh','app/build.gradle.kts']})
             stage(4, 'Сборка APK '+version)
-            run(['bash','build-local.sh',':app:testDebugUnitTest',':owl:test',':app:lintDebug'],cwd=folder,env=env,timeout=7200)
+            run(['bash','build-local.sh',':app:assembleDebug'],cwd=folder,env=env,timeout=7200)
+            for number, module, task in ((5,'app',':app:testDebugUnitTest'),(6,'owl',':owl:test')):
+                stage(number, STEPS[number-1])
+                try:
+                    run(['bash','build-local.sh',task],cwd=folder,env=env,timeout=7200)
+                finally:
+                    results=read().get('test_results') or {}
+                    results[module]=test_summary(folder,module)
+                    save(test_results=results)
+                result=results[module]
+                if not result['suites'] or result['failures'] or result['errors']:
+                    raise RuntimeError('Нет успешных XML-отчётов: '+module)
+            stage(7, STEPS[6])
+            run(['bash','build-local.sh',':app:lintDebug'],cwd=folder,env=env,timeout=7200)
+            save(checks={'lint':'passed'})
             apk=folder/'app/build/outputs/apk/debug/app-debug.apk'
-            stage(5, 'Проверка полноты APK и подписи')
-            import zipfile
-            with zipfile.ZipFile(apk) as package:
-                for name in ('libproot.so','libproot-loader.so','libtalloc.so','libandroid-shmem.so','libwlbridge.so'):
-                    if 'lib/arm64-v8a/'+name not in package.namelist():
-                        raise RuntimeError('В APK отсутствует '+name)
-            cert=run([TOOLS/'apksigner','verify','--print-certs',apk])
-            if CERT not in cert.lower(): raise RuntimeError('Подпись APK не совпадает с нашим ключом')
+            stage(8, STEPS[7])
+            code = re.search(r'versionCode\s*=\s*(\d+)', gradle.read_text())
+            if not code: raise RuntimeError('Не найден versionCode')
+            run([sys.executable, BASE/'apk_verify.py', apk, '--version-code', code[1], '--build-tools', TOOLS], cwd=folder, timeout=180)
+            save(checks={'lint':'passed','signature':'passed'})
             out=OUTPUT/f'omalauncher-another-{version}-our-key.apk'
             out.parent.mkdir(parents=True,exist_ok=True)
             shutil.copy2(apk,out.with_suffix('.tmp')); out.with_suffix('.tmp').replace(out)
             with out.open('rb') as apk_file:
                 digest=hashlib.file_digest(apk_file,'sha256').hexdigest()
             out.with_suffix('.apk.sha256').write_text(f'{digest}  {out.name}\n')
-            out.with_suffix('.apk.json').write_text(json.dumps(dict(commit=remote,local_commit=local,source_commit=source_commit,version=version,certificate=CERT,sha256=digest,worktree=str(folder),build_mode='upstream-main',local_changes='',build_adaptations=['NDK 28.2.13676358 arm64 host','Build tools 37.0.0','CMake 4.4.4','version suffix'],source_diff=run(['git','diff','--','app/build.gradle.kts','scripts/fetch-proot.sh'],cwd=folder)),indent=2))
-            save(phase='ready',stage=6,finished_at=int(time.time()),message='APK готов · откройте APK Share',build_mode='upstream-main',built_commit=remote,built_local=local,source_commit=source_commit,built_version=version,apk=str(out),available=False,error='')
+            out.with_suffix('.apk.json').write_text(json.dumps(dict(commit=remote,local_commit=local,source_commit=source_commit,version=version,certificate=CERT,version_code=int(code[1]),sha256=digest,worktree=str(folder),build_mode='upstream-main',local_changes='',build_adaptations=['NDK 28.2.13676358 arm64 host','Build tools 37.0.0','CMake 4.4.4','version suffix'],source_diff=run(['git','diff','--','app/build.gradle.kts','scripts/fetch-proot.sh'],cwd=folder)),indent=2))
+            stage(9, 'Готово')
+            save(phase='ready',stage=9,built_tests=read().get('test_results'),finished_at=int(time.time()),message='APK проверен · можно установить',build_mode='upstream-main',built_commit=remote,built_local=local,source_commit=source_commit,built_version=version,apk=str(out),available=False,error='')
         except Exception as e: save(finished_at=int(time.time()),phase='conflict' if read().get('pending_merge') else 'error',message='Конфликт с main · сборка остановлена' if read().get('pending_merge') else 'Ошибка обновления',error=str(e)[-2200:])
         finally: save(pid=0)
 def start(action):
