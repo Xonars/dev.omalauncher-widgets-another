@@ -19,3 +19,6 @@
 Локальная сборка: origin/main в отдельном worktree, резервная копия, сборка, тесты приложения и OWL, lint, проверка APK и установка через omalauncher-install. Повторная установка локального APK с тем же versionCode разрешена; downgrade запрещён. Общая блокировка исключает параллельные операции обновления, сборки и установки.
 
 Изменяйте local/owl-ui/oma-update/app.owl.in и исходники помощников; для публикации используйте `python3 tools/repack-oma-update.py`. Проверка воспроизводимости: `python3 tools/repack-oma-update.py --check`.
+
+## 2.1 Spatial Polish
+Release checks reuse verified versionCode only for identical asset ID, size and SHA-256; existing 2.0 APK can be reverified locally. The APK is fully reverified before install. Changelog uses a bounded plain-text subset of GitHub Markdown and trusted repository PR numbers. Developer tools use explicit diagnostic/PR/main modes; default is diagnostic. The eight-stage build plan is visible before starting. OMA Update pins Spatial UI 0.6.0; Gallery remains 0.5.0. Resource ZIP is unchanged because helper changes are embedded in OWL, not bundled Python files.

@@ -38,7 +38,7 @@ def compose():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module.compose(TEMPLATE.read_text(encoding="utf-8"),
-                          (module.LIB / "components.owl.inc").read_text(encoding="utf-8"),
+                          (ROOT / "libraries/owl-spatial/0.6.0/components.owl.inc").read_text(encoding="utf-8"),
                           json.loads(module.TOKEN_PATH.read_text(encoding="utf-8")))
 
 def render(source, digest):
