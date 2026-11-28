@@ -597,7 +597,7 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/ee56
         onTap: lettersPanelOpen = !lettersPanelOpen
         Text { text: "✉"; color: gold; fontSize: 16 }
         Text { text: "Письма призрака"; color: gold; font: sans; fontSize: 14; fontWeight: 700; weight: 1; maxLines: 1 }
-        Text { text: livingMobile && len(letters) > 0 ? (first(letters).round == 0 ? "Первая зацепка" : "Раунд " + first(letters).round) : "${len(letters)}"; color: dim; font: sans; fontSize: 10 }
+        Text { text: livingMobile && len(letters) > 0 ? (first(letters).round == 0 ? "Первая зацепка" : "Раунд ${first(letters).round}") : "${len(letters)}"; color: dim; font: sans; fontSize: 10 }
         if len(letters) > 1 { Text { text: lettersPanelOpen ? "⌃" : "⌄"; color: gold; fontSize: 16 } }
       }
       Column {
@@ -697,7 +697,7 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/ee56
                (ballot && missing ? (ballotReady ? "Далее · ${first(pendingBallot).label}" : "Выбери вариант") :
                (ballot && !missing ? (ballotConfirm ? "Подтвердить голос" : "Проверить голос") :
                (phase == "opening" && choices.seal == null ? "Пропустить первое письмо" :
-               (phase == "mail" && missing ? "Сначала выбери письмо" : (phase == "mail" && mailCard != null && !game.groups.any(g => g.key == "send2") ? "Отправить: ${mailCard.label}" : (phase == "note" && !game.groups.any(g => get(choices, g.key, null) != null) ? "Без версии" : game.action))))))
+               (phase == "mail" && missing ? "Сначала выбери письмо" : (phase == "mail" && mailCard != null && !game.groups.any(g => g.key == "send2") ? "Отправить: ${mailCard.label}" : (phase == "note" && !game.groups.any(g => get(choices, g.key, null) != null) ? "Без версии" : (phase == "statement" && game.action == "Следующий участник" ? "Выслушать следующего" : game.action)))))))
         allowed: ready
       }
     }
@@ -904,14 +904,14 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/ee56
             BallotTabs { sections: ballotSections; active: activeBallot.key }
             Text { text: activeBallot.key == "suspect" ? "Выбери персонажа сверху" : "Выбери улику на столе"; color: gold; font: sans; fontSize: 11 }
           }
-        } else if phase == "discussion" && game.chat.enabled && game.chat.remaining > 0 {
+        } else if phase == "discussion" && game.chat != null {
           Row {
             align: center; gap: 4
             onTap: { if queued == "" { chatPanelOpen = !chatPanelOpen; if !chatPanelOpen { chatPicking = false } } }
-            Text { text: "Чат детективов · ${game.chat.remaining} репл."; color: gold; font: sans; fontSize: 12; fontWeight: 700; weight: 1 }
+            Text { text: game.chat.enabled && game.chat.remaining > 0 ? "Чат детективов · ${game.chat.remaining} репл." : "Чат детективов · история"; color: gold; font: sans; fontSize: 12; fontWeight: 700; weight: 1 }
             Text { text: chatPanelOpen ? "⌃" : "⌄"; color: gold; fontSize: 15 }
           }
-          if chatPanelOpen { ChatComposer {} }
+          if chatPanelOpen && game.chat.enabled && game.chat.remaining > 0 { ChatComposer {} }
         }
         TurnAction {}
       }
@@ -1063,13 +1063,13 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/ee56
 
   component LiveStatement(player, opinion, progress) {
     Column {
-      fill: width; gap: 5; padding: 9; radius: 8; background: panel; border: 1; borderColor: gold
-      Row {
+      fill: width; gap: 5; padding: livingMobile && phase == "statement" ? 3 : 9; radius: 8; background: panel; border: livingMobile && phase == "statement" ? 0 : 1; borderColor: gold
+      if !livingMobile || phase != "statement" { Row {
         align: center; gap: 5
         Box { size: 30; radius: 15; align: center; background: plum; Text { text: sub(player ?? "?", 0, 1); color: gold; font: serif; fontSize: 18 } }
         Text { text: player; color: parchment; font: sans; fontSize: 15; fontWeight: 700; weight: 1 }
         Text { text: progress; color: dim; font: sans; fontSize: 11 }
-      }
+      } }
       if opinion != null && opinion.speech != null && opinion.speech != "" {
         Copy { body: opinion.speech; shade: parchment }
         if opinion.suspect != null {
@@ -1102,7 +1102,7 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/ee56
           let current = section.key == active
           let complete = get(choices, section.key, null) != null
           Box {
-            fill: width; height: 44; align: center; radius: 7
+            fill: width; height: livingMobile ? 34 : 44; align: center; radius: 7
             border: 1; borderColor: current ? tone : rule
             background: mix(panel, tone, current ? 0.19 : 0.04)
             onTap: ballotPage = section.key
