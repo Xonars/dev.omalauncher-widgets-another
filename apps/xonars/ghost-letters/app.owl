@@ -521,23 +521,6 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/9425
     }
   }
 
-  // The board stays ahead of all phase-specific content.
-  component LivingBoard(rows, letters) {
-    Column {
-      fill: width; gap: 4
-      if phase != "board" {
-        Row {
-          align: center; gap: 4
-          onTap: boardPanelOpen = !boardPanelOpen
-          Text { text: "Стол расследования"; color: parchment; font: serif; fontSize: 19; weight: 1 }
-          Text { text: boardPanelOpen ? "⌃" : "12 улик  ⌄"; color: gold; fontSize: 12 }
-        }
-      }
-      if phase == "board" || boardPanelOpen { Table { rows: rows; interactive: true } }
-      if phase != "board" { LettersPanel { letters: letters } }
-    }
-  }
-
   component ReferenceCard(entry, tint = #d7ad74, focused = false, personal = null) {
     let tone = entry.correct ? moss : (entry.voted ? ash : get(markColors, entry.mark, tint))
     Row {
@@ -646,6 +629,23 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/9425
           }
         }
       }
+    }
+  }
+
+  // The board stays ahead of all phase-specific content.
+  component LivingBoard(rows, letters) {
+    Column {
+      fill: width; gap: 4
+      if phase != "board" {
+        Row {
+          align: center; gap: 4
+          onTap: boardPanelOpen = !boardPanelOpen
+          Text { text: "Стол расследования"; color: parchment; font: serif; fontSize: 19; weight: 1 }
+          Text { text: boardPanelOpen ? "⌃" : "12 улик  ⌄"; color: gold; fontSize: 12 }
+        }
+      }
+      if phase == "board" || boardPanelOpen { Table { rows: rows; interactive: true } }
+      if phase != "board" { LettersPanel { letters: letters } }
     }
   }
 
@@ -860,64 +860,6 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/9425
   }
 
 
-  // One action dock. The board retains the remaining space.
-  component PhasePanel() {
-    if phase == "mail" && len(game.detective_hand ?? []) > 0 {
-      DetectiveHand { hand: game.detective_hand; editable: true }
-    } else {
-      Column {
-        fill: width; gap: 4; padding: 5; radius: 9; border: 1; borderColor: gold; background: panel
-        if phase == "note" || phase == "statement" {
-          Row {
-            align: center; gap: 5
-            onTap: phasePanelOpen = !phasePanelOpen
-            Text { text: phase == "note" ? "Твоя реплика" : game.speaker + " высказывается"; color: parchment; font: sans; fontSize: 13; fontWeight: 700; weight: 1 }
-            Text { text: "${game.flow.spoken}/${game.flow.speakers}  " + (phasePanelOpen ? "⌃" : "⌄"); color: gold; fontSize: 11 }
-          }
-          if phasePanelOpen {
-            if phase == "note" { ReplyModes { groups: game.groups } }
-            Column {
-              height: phase == "note" ? min(146, max(62, layoutHeight * 0.19)) : min(112, max(62, layoutHeight * 0.15))
-              scroll: true; gap: 3
-              if phase == "note" { ReplyEditor { groups: game.groups } }
-              else { LiveStatement { player: game.speaker; opinion: game.statement; progress: "${game.flow.spoken} / ${game.flow.speakers}" } }
-            }
-          }
-        } else if phase == "reveal" {
-          Text { text: "Призрак ответил"; color: gold; font: serif; fontSize: 18 }
-          Text { text: "Изучи письма и сопоставь их с уликами."; color: parchment; font: sans; fontSize: 11 }
-        } else if ballot {
-          if ballotConfirm && !missing {
-            Row {
-              align: center; gap: 4
-              Text { text: "Проверь свой голос"; color: gold; fontSize: 12; fontWeight: 700; weight: 1 }
-              Box { padding: 4; onTap: ballotConfirm = false; Text { text: "Изменить"; color: parchment; fontSize: 11 } }
-            }
-            Column {
-              gap: 2
-              for section in ballotSections key section.key {
-                let chosen = section.options.find(c => c.value == get(choices, section.key, null))
-                Text { text: "${section.label}: ${chosen.label}"; color: parchment; fontSize: 11; maxLines: 1 }
-              }
-            }
-          } else {
-            BallotTabs { sections: ballotSections; active: activeBallot.key }
-            Text { text: activeBallot.key == "suspect" ? "Выбери персонажа сверху" : "Выбери улику на столе"; color: gold; font: sans; fontSize: 11 }
-          }
-        } else if phase == "discussion" && game.chat != null {
-          Row {
-            align: center; gap: 4
-            onTap: { if queued == "" { chatPanelOpen = !chatPanelOpen; if !chatPanelOpen { chatPicking = false } } }
-            Text { text: game.chat.enabled && game.chat.remaining > 0 ? "Чат детективов · ${game.chat.remaining} репл." : "Чат детективов · история"; color: gold; font: sans; fontSize: 12; fontWeight: 700; weight: 1 }
-            Text { text: chatPanelOpen ? "⌃" : "⌄"; color: gold; fontSize: 15 }
-          }
-          if chatPanelOpen && game.chat.enabled && game.chat.remaining > 0 { ChatComposer {} }
-        }
-        TurnAction {}
-      }
-    }
-  }
-
   component DeskLetter(letter) {
     Column {
       gap: 4
@@ -1112,6 +1054,64 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/9425
             }
           }
         }
+      }
+    }
+  }
+
+  // One action dock. The board retains the remaining space.
+  component PhasePanel() {
+    if phase == "mail" && len(game.detective_hand ?? []) > 0 {
+      DetectiveHand { hand: game.detective_hand; editable: true }
+    } else {
+      Column {
+        fill: width; gap: 4; padding: 5; radius: 9; border: 1; borderColor: gold; background: panel
+        if phase == "note" || phase == "statement" {
+          Row {
+            align: center; gap: 5
+            onTap: phasePanelOpen = !phasePanelOpen
+            Text { text: phase == "note" ? "Твоя реплика" : game.speaker + " высказывается"; color: parchment; font: sans; fontSize: 13; fontWeight: 700; weight: 1 }
+            Text { text: "${game.flow.spoken}/${game.flow.speakers}  " + (phasePanelOpen ? "⌃" : "⌄"); color: gold; fontSize: 11 }
+          }
+          if phasePanelOpen {
+            if phase == "note" { ReplyModes { groups: game.groups } }
+            Column {
+              height: phase == "note" ? min(146, max(62, layoutHeight * 0.19)) : min(112, max(62, layoutHeight * 0.15))
+              scroll: true; gap: 3
+              if phase == "note" { ReplyEditor { groups: game.groups } }
+              else { LiveStatement { player: game.speaker; opinion: game.statement; progress: "${game.flow.spoken} / ${game.flow.speakers}" } }
+            }
+          }
+        } else if phase == "reveal" {
+          Text { text: "Призрак ответил"; color: gold; font: serif; fontSize: 18 }
+          Text { text: "Изучи письма и сопоставь их с уликами."; color: parchment; font: sans; fontSize: 11 }
+        } else if ballot {
+          if ballotConfirm && !missing {
+            Row {
+              align: center; gap: 4
+              Text { text: "Проверь свой голос"; color: gold; fontSize: 12; fontWeight: 700; weight: 1 }
+              Box { padding: 4; onTap: ballotConfirm = false; Text { text: "Изменить"; color: parchment; fontSize: 11 } }
+            }
+            Column {
+              gap: 2
+              for section in ballotSections key section.key {
+                let chosen = section.options.find(c => c.value == get(choices, section.key, null))
+                Text { text: "${section.label}: ${chosen.label}"; color: parchment; fontSize: 11; maxLines: 1 }
+              }
+            }
+          } else {
+            BallotTabs { sections: ballotSections; active: activeBallot.key }
+            Text { text: activeBallot.key == "suspect" ? "Выбери персонажа сверху" : "Выбери улику на столе"; color: gold; font: sans; fontSize: 11 }
+          }
+        } else if phase == "discussion" && game.chat != null {
+          Row {
+            align: center; gap: 4
+            onTap: { if queued == "" { chatPanelOpen = !chatPanelOpen; if !chatPanelOpen { chatPicking = false } } }
+            Text { text: game.chat.enabled && game.chat.remaining > 0 ? "Чат детективов · ${game.chat.remaining} репл." : "Чат детективов · история"; color: gold; font: sans; fontSize: 12; fontWeight: 700; weight: 1 }
+            Text { text: chatPanelOpen ? "⌃" : "⌄"; color: gold; fontSize: 15 }
+          }
+          if chatPanelOpen && game.chat.enabled && game.chat.remaining > 0 { ChatComposer {} }
+        }
+        TurnAction {}
       }
     }
   }

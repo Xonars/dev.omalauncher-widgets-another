@@ -1278,14 +1278,14 @@ class LivingTableUiTests(unittest.TestCase):
   def test_persistent_board_and_action_dock(self):
     for path in (ROOT / "local/phone-widgets/ghost-letters.owl", ROOT / "apps/xonars/ghost-letters/app.owl"):
         source = path.read_text()
-        board = source.split("component LivingBoard(rows, letters)", 1)[1].split("component ReferenceCard", 1)[0]
+        board = source.split("component LivingBoard(rows, letters)", 1)[1].split("component DiscardPile", 1)[0]
         self.assertLess(board.index("Table { rows: rows; interactive: true }"), board.index("LettersPanel { letters: letters }"))
         hand = source.split("component DetectiveHand(hand, editable = false)", 1)[1].split("component ChatComposer", 1)[0]
         self.assertIn("columns: min(5, max(1, len(hand)))", hand)
         self.assertNotIn("layoutHeight >= 740", hand)
         self.assertIn("height: tightTable ? 57 : 65", hand)
         self.assertIn("if editable { TurnAction {} }", hand)
-        panel = source.split("component PhasePanel()", 1)[1].split("component DeskLetter", 1)[0]
+        panel = source.split("component PhasePanel()", 1)[1].split("component TablePlayers", 1)[0]
         for marker in ("DetectiveHand {", "ReplyEditor {", "LiveStatement {", "BallotTabs {", "ChatComposer {}", "TurnAction {}", "scroll: true"):
             self.assertIn(marker, panel)
         self.assertIn('if livingMobile { PhasePanel {} }', source)
