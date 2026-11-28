@@ -105,12 +105,12 @@ class Releases(unittest.TestCase):
     def test_recheck_reuses_verified_version(self):
         from unittest.mock import Mock
         selected = ns["select_release"](self.release(self.asset()))
-        for version, phase in ((75, "current"), (74, "current"), (73, "ready")):
+        for version, phase in ((75, "current"), (74, "current"), (73, "available")):
             old = dict(selected=selected, code=74, phase="current")
             saved = Mock()
             with patch.dict(ns, read=lambda: old, save=saved, installed=lambda: version,
                             latest=lambda _: dict(selected, notes="changed"), token=lambda: "",
-                            local_candidate=lambda _: True), patch.dict(ns, verify=Mock()) as patched:
+                            local_candidate=lambda _: False), patch.dict(ns, verify=Mock()) as patched:
                 ns["perform"]("check")
                 patched["verify"].assert_not_called()
             self.assertEqual(saved.call_args.kwargs["code"], 74)
