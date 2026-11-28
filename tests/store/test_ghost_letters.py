@@ -1272,5 +1272,19 @@ class GhostLettersRules(unittest.TestCase):
         self.assertEqual(event["reason"], "no_safe_discriminating_hint")
 
 
+
+
+class LivingTableUiTests(unittest.TestCase):
+  def test_living_table_ui_contract(self):
+    for path in (ROOT / "local/phone-widgets/ghost-letters.owl", ROOT / "apps/xonars/ghost-letters/app.owl"):
+        source = path.read_text()
+        for marker in ('sheet.chat.messages.filter(m => m.round == sheet.round)',
+                       'game.chat.messages ?? []).filter(m => m.round == active)',
+                       'if chatPending { chatText = ""; chatPicking = false }',
+                       'choices = choices.person == player.value ? remove(choices, "person")',
+                       'chatText + (chatText == "" ? "" : " ") + clue.label',
+                       'state investigationDetails = false'):
+            assert marker in source, (path, marker)
+
 if __name__ == "__main__":
     unittest.main()
