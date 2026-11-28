@@ -1,7 +1,7 @@
 app "OWL Gallery" {
   title: "OWL Gallery"
   icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 5h38v38H5zM5 17h38M17 17v26M21 22h16M21 28h12M21 34h16"/></svg>"""
-  meta { owl: 8; description: "OWL Spatial design laboratory"; version: "0.3.0"; license: "MIT"; category: "dev" }
+  meta { owl: 8; description: "OWL Spatial design laboratory"; version: "0.4.0"; license: "MIT"; category: "dev" }
   state section = "Identity"
   state identity = "Unified"
   state density = "Comfort"
@@ -17,6 +17,7 @@ app "OWL Gallery" {
   state checked = false
   state menuOpen = false
   state tab = "Overview"
+  state region = "Content"
   let spaceXs = 4
   let spaceSm = 8
   let spaceMd = 12
@@ -27,8 +28,8 @@ app "OWL Gallery" {
   let touchMin = 48
   let markerWidth = 3
   let sections = ["Identity", "Foundations", "Components", "Patterns", "Adaptive", "Theme"]
-  let wide = (screenWidth ?? 360) >= 580
-  let large = (screenWidth ?? 360) >= 1050
+  let wide = (screenWidth ?? 360) >= 600
+  let large = (screenWidth ?? 360) >= 840
   let spacing = density == "Compact" ? spaceSm : spaceMd
   let rowHeight = density == "Compact" ? 40 : 44
   component Rule() {
@@ -42,14 +43,17 @@ app "OWL Gallery" {
     }
   }
   component Choice(label, active) {
-    Box { fill: width; padding: [4, 6]; height: 40; align: center; background: active ? alpha(accent, 0.18) : surface; border: 1; borderColor: active ? accent : alpha(muted, 0.25); radius: 2 * corners
-      Text { font: sans; text: label; color: active ? accent : foreground; fontSize: 12; align: center; fill: width; maxLines: 1 }
+    Column { fill: width; gap: 0; height: touchMin
+      Box { fill: width; height: 45; align: center; background: active ? alpha(accent, 0.10) : alpha(surface, 0)
+        Text { font: sans; text: label; color: active ? accent : foreground; fontSize: 12; align: center; fill: width; maxLines: 1 }
+      }
+      Spacer { fill: width; height: 3; background: active ? accent : alpha(muted, 0.25) }
     }
   }
   component Navigation() {
     Column { gap: 4; fill: width
       for item in sections {
-        Row { fill: width; height: 44; gap: 8; align: center; background: section == item ? alpha(accent, 0.15) : surface; onTap: section = item
+        Row { fill: width; height: 44; gap: 8; align: center; background: section == item ? alpha(accent, 0.15) : surface; onTap: { section = item; confirm = false; menuOpen = false }
           Spacer { width: 3; fill: height; background: section == item ? accent : surface }
           Text { font: sans; text: item; color: section == item ? accent : foreground; fontSize: 14 }
         }
@@ -141,7 +145,7 @@ app "OWL Gallery" {
         Heading { context: "03 / COMPONENTS"; label: "Component library" }
         Grid { columns: 3; gap: spaceXs
           for item in ["Actions", "Input", "Navigation", "Data", "Feedback", "Overlays", "Layout", "Identity"] {
-            Box { onTap: family = item; Choice { label: item; active: family == item } }
+            Box { onTap: { family = item; confirm = false; menuOpen = false }; Choice { label: item; active: family == item } }
           }
         }
         if family == "Actions" {
@@ -149,13 +153,17 @@ app "OWL Gallery" {
           Grid { columns: 2; gap: spaceSm
             Box { onTap: status = "Primary action"; Action { label: "Primary"; role: "primary" } }
             Box { onTap: status = "Secondary action"; Action { label: "Secondary"; role: "secondary" } }
-            Box { onTap: confirm = true; Action { label: "Reset"; role: "danger" } }
+            Box { onTap: { menuOpen = false; confirm = true }; Action { label: "Reset"; role: "danger" } }
             Action { label: "Disabled"; role: "disabled" }
           }
           Text { text: status; font: sans; color: muted }
-          Grid { columns: 2; gap: spaceSm
-            Text { text: "Enabled"; font: sans; fill: width }
-            Box { onTap: enabled = !enabled; Action { label: enabled ? "On" : "Off"; role: enabled ? "primary" : "secondary" } }
+          Row { fill: width; height: touchMin; align: center; gap: spaceSm; onTap: enabled = !enabled
+            Text { text: "Enabled"; font: sans; weight: 1 }
+            Row { width: 64; height: 26; gap: 4; padding: 3; border: 1; borderColor: enabled ? accent : muted; align: center
+              if enabled { Text { text: "ON"; font: mono; fontSize: 10; weight: 1; align: center } }
+              Box { width: 24; height: 18; background: enabled ? accent : muted }
+              if !enabled { Text { text: "OFF"; font: mono; fontSize: 10; weight: 1; align: center } }
+            }
           }
         }
         if family == "Input" {
@@ -163,12 +171,18 @@ app "OWL Gallery" {
           Text { text: "Search"; font: sans; fontSize: textBody }
           Input { text: query; placeholder: "Find application"; onChange: query = value }
           Detail { label: "Value"; valueText: query == "" ? "Empty" : query }
-          Box { onTap: checked = !checked; Action { label: checked ? "[x] Remember selection" : "[ ] Remember selection"; role: "secondary" } }
+          Row { fill: width; height: touchMin; gap: spaceSm; align: center; onTap: checked = !checked
+            Box { width: 22; height: 22; align: center; border: 1; borderColor: accent; background: checked ? accent : background
+              Text { text: checked ? "✓" : ""; color: background; font: sans; align: center }
+            }
+            Text { text: "Remember selection"; font: sans }
+          }
           Text { text: "Stepper"; font: sans; fontSize: textBody }
-          Grid { columns: 3; gap: spaceSm
-            Box { onTap: progress = max(0, progress - 10); Action { label: "-"; role: "secondary" } }
-            Box { height: touchMin; align: center; Text { text: str(progress) + "%"; font: mono; fill: width; align: center } }
-            Box { onTap: progress = min(100, progress + 10); Action { label: "+"; role: "secondary" } }
+          Row { fill: width; gap: spaceSm; align: center
+            Spacer { weight: 1 }
+            Box { width: touchMin; onTap: progress = max(0, progress - 10); Action { label: "-"; role: "secondary" } }
+            Box { width: 64; height: touchMin; align: center; Text { text: str(progress) + "%"; font: mono; fill: width; align: center } }
+            Box { width: touchMin; onTap: progress = min(100, progress + 10); Action { label: "+"; role: "secondary" } }
           }
         }
         if family == "Navigation" {
@@ -189,17 +203,17 @@ app "OWL Gallery" {
         }
         if family == "Data" {
           Heading { context: "DATA / COLLECTION"; label: "Structured information" }
-          Detail { label: "Application"; valueText: "Version" }
+          Detail { label: "Application"; valueText: "Status / version" }
           Detail { label: "OMA Another"; valueText: "Installed" }
-          Detail { label: "OWL Gallery"; valueText: "0.3.0" }
+          Detail { label: "OWL Gallery"; valueText: "0.4.0" }
           Detail { label: "Cassette"; valueText: "Available" }
           Feedback { label: "3 packages"; tint: accent }
         }
         if family == "Feedback" {
           Heading { context: "FEEDBACK / STATUS"; label: "System messages" }
-          Feedback { label: "Success / changes applied"; tint: green }
-          Feedback { label: "Warning / review required"; tint: yellow }
-          Feedback { label: "Error / action failed"; tint: red }
+          Feedback { label: "✓ Success / changes applied"; tint: green }
+          Feedback { label: "! Warning / review required"; tint: yellow }
+          Feedback { label: "× Error / action failed"; tint: red }
           Feedback { label: "Working / " + str(progress) + "%"; tint: accent }
           Box { fill: width; height: 6; background: surface
             Row { fill: width; gap: 0
@@ -215,8 +229,8 @@ app "OWL Gallery" {
         }
         if family == "Overlays" {
           Heading { context: "OVERLAYS / DECISIONS"; label: "Confirmation and menu" }
-          Box { onTap: confirm = true; Action { label: "Open confirmation"; role: "secondary" } }
-          Box { onTap: menuOpen = !menuOpen; Action { label: "Context menu"; role: "secondary" } }
+          Box { onTap: { menuOpen = false; confirm = true }; Action { label: "Open confirmation"; role: "secondary" } }
+          Box { onTap: { confirm = false; menuOpen = !menuOpen }; Action { label: "Context menu"; role: "secondary" } }
           if menuOpen {
             Column { fill: width; padding: spaceSm; gap: spaceXs; background: surface; border: 1; borderColor: accent
               for item in ["Open", "Rename", "Close"] {
@@ -275,11 +289,35 @@ app "OWL Gallery" {
             }
           }
         }
+        if !large {
+          Grid { columns: 3; gap: spaceXs
+            for item in ["Navigator", "Content", "Inspector"] {
+              Box { onTap: region = item; Choice { label: item; active: region == item } }
+            }
+          }
+        }
         Grid { fill: width; columns: large ? 3 : wide ? 2 : 1; gap: spacing
           for item in ["Navigator", "Content", "Inspector"] {
-            Column { padding: spacing; gap: 8; background: surface; border: 1; borderColor: muted
-              Text { text: item; color: accent; font: mono }
-              Text { font: sans; text: "Functional area"; fontSize: 14 }
+            if large || item == region || (wide && item == "Content") {
+              Column { fill: width; padding: spacing; gap: spaceSm; background: surface; border: 1; borderColor: item == region ? accent : muted
+                Text { text: item; color: accent; font: mono }
+                Rule {}
+                if item == "Navigator" {
+                  for entry in ["Overview", "Library", "Settings"] {
+                    Box { onTap: { selected = entry; region = "Content" }; Choice { label: entry; active: selected == entry } }
+                  }
+                }
+                if item == "Content" {
+                  Text { text: selected; font: sans; fontSize: 18; bold: true }
+                  Text { text: "Workspace content"; font: sans }
+                  Box { onTap: region = "Inspector"; Action { label: "Inspect"; role: "secondary" } }
+                }
+                if item == "Inspector" {
+                  Detail { label: "Selection"; valueText: selected }
+                  Detail { label: "Density"; valueText: density }
+                  Box { onTap: region = "Content"; Action { label: "Back to content"; role: "secondary" } }
+                }
+              }
             }
           }
         }
@@ -302,7 +340,7 @@ app "OWL Gallery" {
     }
   }
   Column { fill: true; padding: 12; gap: 10
-    Text { text: "OWL / DESIGN LAB · 0.3.0"; font: mono; color: accent; fontSize: 12; fill: width; maxLines: 1 }
+    Text { text: "OWL / DESIGN LAB · 0.4.0"; font: mono; color: accent; fontSize: 12; fill: width; maxLines: 1 }
     Rule {}
     if wide {
       Row { weight: 1; fill: width; gap: 12
@@ -312,7 +350,7 @@ app "OWL Gallery" {
     } else {
       Grid { columns: 3; gap: 4
         for item in sections {
-          Box { onTap: section = item
+          Box { onTap: { section = item; confirm = false; menuOpen = false }
             Choice { label: item; active: section == item }
           }
         }
