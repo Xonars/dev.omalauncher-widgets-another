@@ -51,8 +51,12 @@ class Releases(unittest.TestCase):
         import tempfile
         with tempfile.TemporaryDirectory() as folder:
             path = pathlib.Path(folder) / "a.apk"
-            path.write_bytes(b"test")
-            asset = dict(size=4, sha256=hashlib.sha256(b"test").hexdigest())
+            import zipfile
+            header = b"\x7fELF\x02\x01" + bytes(12) + (183).to_bytes(2,"little")
+            with zipfile.ZipFile(path, "w") as z:
+                for name in ns["LIBRARIES"]:
+                    z.writestr("lib/arm64-v8a/" + name, header)
+            asset = dict(size=path.stat().st_size, sha256=hashlib.sha256(path.read_bytes()).hexdigest())
             for pkg, cert, ok in ((ns["APP"], ns["CERT"], True), ("wrong", ns["CERT"], False),
                                   (ns["APP"], "0"*64, False)):
                 def output(args, **kw):
@@ -92,7 +96,7 @@ class Releases(unittest.TestCase):
                 selected = self.release(self.asset())
                 state = {"phase": "ready", "selected": ns["select_release"](selected)}
                 saved = Mock()
-                with patch.dict(ns, CACHE=cache, read=lambda: state, save=saved,
+                with patch.dict(ns, CACHE=cache / "releases", read=lambda: state, save=saved,
                                 verify=lambda *a: 70, installed=lambda: installed), patch("subprocess.run") as run:
                     ns["worker"]("install")
                     run.assert_not_called()
