@@ -76,6 +76,16 @@ class StudioTest(unittest.TestCase):
         self.assertTrue(all("test_candidate" not in call.kwargs for call in save.call_args_list))
         self.assertIn({"operation_sha":"c"*40},[call.kwargs for call in save.call_args_list])
 
+    def test_guided_workflow_layout(self):
+        source=APP.read_text()
+        self.assertIn("version: \"1.2.0\"",source)
+        self.assertIn("Grid { columns: 6; gap: 2",source)
+        self.assertIn("currentReady && !newBuild && !testFailed",source)
+        self.assertIn("Подготовить другую сборку",source)
+        self.assertIn("started_at=int(time.time())",source)
+        self.assertIn("repo.published.behind",source)
+        self.assertIn("Проверка на тестовом устройстве",source)
+
     def test_test_candidate_never_publishes(self):
         ns=load()
         with patch.dict(ns,read_state=lambda:{"test_candidate":{"kind":"test"}}):
