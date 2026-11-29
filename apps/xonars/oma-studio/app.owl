@@ -716,7 +716,7 @@ def history_rows():
             rows.append(row)
         except (ValueError, KeyError, TypeError, OSError, OverflowError):
             continue
-    return {'rows': rows, 'count': len(rows), 'build_count': sum(x.get('action') in ('ci', 'local') for x in rows)}
+    return {'rows': rows, 'count': len(rows), 'build_count': sum(x.get('action') in ('ci', 'local') for x in rows), 'error_count': sum(x.get('error') is True for x in rows)}
 
 def ci_preview(ref):
     # Display only; worker independently repeats authoritative checks.
@@ -1084,7 +1084,7 @@ if __name__ == '__main__':
     } else { Text { text: "Проверяем CI выбранного коммита…"; font: sans; color: muted } }
   }
   component HistoryRows(buildOnly) {
-    if history.rows == null || history.count == 0 || (buildOnly && history.build_count == 0) { Text { text: "Операций пока нет."; font: sans; color: muted } }
+    if history.rows == null || history.count == 0 || ((buildOnly || historyFilter == "Сборки") && history.build_count == 0) || (historyFilter == "Ошибки" && history.error_count == 0) { Text { text: "Нет операций по этому фильтру."; font: sans; color: muted } }
     for entry in history.rows ?? [] {
       if (!buildOnly || entry.action == "ci" || entry.action == "local") && (historyFilter == "Все" || (historyFilter == "Ошибки" && entry.error == true) || (historyFilter == "Сборки" && (entry.action == "ci" || entry.action == "local"))) {
         Column { fill: width; gap: 4; padding: 6; background: surface
@@ -1219,7 +1219,7 @@ if __name__ == '__main__':
           Text { text: "Предыдущий APK (не результат текущей попытки)"; font: sans; fontSize: 12; color: yellow }
           CandidateDetails {}
           if signed && !busy { Box { onTap: copy(candidate.signed); StudioLink { label: "Копировать путь предыдущего APK" } } }
-          if !signed && !busy && !currentTest { SignAction {} }
+          if !signed && !busy && (!currentTest || testFailed) { SignAction {} }
         }
         Box { onTap: showSteps = !showSteps; StudioLink { label: showSteps ? "Скрыть этапы" : "Этапы подготовки" } }
         if showSteps {
@@ -1309,7 +1309,7 @@ if __name__ == '__main__':
           }
           if candidate.published == true { OwlFeedback { label: "Опубликовано · откройте OMA Update"; tint: green } }
           CandidateDetails {}
-          if !busy { Box { onTap: { request = "check"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} check") }; StudioLink { label: "Повторно проверить main" } } }
+          if !busy && (candidate.phase == "available" || candidate.published == true) { Box { onTap: { request = "check"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} check") }; StudioLink { label: "Повторно проверить main" } } }
         }
         Box { onTap: showSteps = !showSteps; StudioLink { label: showSteps ? "Скрыть этапы" : "Этапы выпуска" } }
         if showSteps {
