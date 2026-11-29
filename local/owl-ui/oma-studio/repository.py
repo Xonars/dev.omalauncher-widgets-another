@@ -9,6 +9,9 @@ import os
 from pathlib import Path
 import subprocess
 import time
+import re
+from datetime import datetime
+from collections import deque
 
 REPO = Path.home() / "dev.omalauncher-another"
 CACHE = Path.home() / ".cache/oma-updater"
@@ -64,6 +67,79 @@ def counts(base, ref):
     behind, ahead = map(int, git('rev-list', '--left-right', '--count', f'{base}...{ref}').split())
     return dict(ahead=ahead, behind=behind)
 
+def classify(subject):
+    s = subject.lower()
+    for category, words in (
+        ('Релизы', ('release ', 'versioncode')),
+        ('OWL и виджеты', ('owl', 'widget', 'canvas')),
+        ('Терминал и Linux', ('terminal', 'linux', 'fastfetch', 'x11', 'wayland')),
+        ('Интерфейс', ('keyboard', 'window', 'screen', 'panel', 'ui ')),
+    ):
+        if any(word in s for word in words):
+            return category
+    return 'Прочее'
+
+def history_rows():
+    path = Path.home() / '.cache/oma-studio/history.jsonl'
+    try:
+        with path.open() as stream:
+            lines = deque(stream, maxlen=40)
+    except OSError:
+        lines = []
+    rows = []
+    for line in reversed(lines):
+        try:
+            row = json.loads(line)
+            if not isinstance(row, dict):
+                continue
+            row['date'] = datetime.fromtimestamp(row['at']).strftime('%d.%m %H:%M')
+            row['duration_text'] = str(row['duration']) + ' с' if isinstance(row.get('duration'), int) else '—'
+            rows.append(row)
+        except (ValueError, KeyError, TypeError, OSError, OverflowError):
+            continue
+    return {'rows': rows, 'count': len(rows), 'build_count': sum(x.get('action') in ('ci', 'local') for x in rows)}
+
+def ci_preview(ref):
+    # Display only; worker independently repeats authoritative checks.
+    result = {'ref': ref, 'status': 'unknown', 'label': 'CI не проверен'}
+    try:
+        allowed = git('for-each-ref', '--format=%(refname:short)', 'refs/heads', 'refs/remotes/origin').splitlines()
+        if ref not in allowed or ref == 'origin/HEAD':
+            return result
+        sha = git('rev-parse', '--verify', ref + '^{commit}')
+        if not re.fullmatch(r'[0-9a-f]{40}', sha):
+            return result
+        result['sha'] = sha
+        api = 'repos/Xonars/dev.omalauncher-another'
+        def gh(path):
+            p = subprocess.run(['gh', 'api', api + path], capture_output=True, text=True, timeout=8)
+            if p.returncode:
+                raise RuntimeError('GitHub недоступен')
+            return json.loads(p.stdout)
+        runs = gh('/actions/workflows/ci.yml/runs?head_sha=' + sha + '&per_page=50')['workflow_runs']
+        matching = [x for x in runs if x.get('head_sha') == sha and x.get('event') in ('push', 'pull_request')
+                    and x.get('path') == '.github/workflows/ci.yml'
+                    and x.get('head_repository', {}).get('full_name') == 'Xonars/dev.omalauncher-another'
+                    and x.get('repository', {}).get('full_name') == 'Xonars/dev.omalauncher-another']
+        if not matching:
+            return dict(result, status='missing', label='Нет CI для коммита')
+        run = matching[0]
+        result['run'] = str(run['id'])
+        if run.get('status') != 'completed':
+            return dict(result, status='running', label='CI выполняется / в очереди')
+        if run.get('conclusion') != 'success':
+            return dict(result, status='failed', label='CI завершён без успеха')
+        assets = gh('/actions/runs/' + result['run'] + '/artifacts?per_page=100')['artifacts']
+        choices = [a for a in assets if a.get('name') == 'oma-another-ci-apk' and not a.get('expired')]
+        if len(choices) != 1:
+            return dict(result, status='no_artifact', label='CI успешен, APK недоступен')
+        asset = choices[0]
+        if not re.fullmatch(r'sha256:[0-9a-f]{64}', asset.get('digest') or '') or not 0 < asset.get('size_in_bytes', 0) <= 512*1024*1024:
+            return dict(result, status='no_artifact', label='Метаданные APK не прошли проверку')
+        return dict(result, status='available', label='CI успешен · APK доступен')
+    except (RuntimeError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        return dict(result, status='unknown', label='Не удалось получить CI: сеть или gh')
+
 def dashboard(ref):
     branches = git('for-each-ref', '--format=%(refname:short)%09%(objectname:short)%09%(committerdate:short)%09%(symref)%09%(subject)', 'refs/heads', 'refs/remotes/origin', 'refs/remotes/upstream').splitlines()
     refs = []
@@ -79,10 +155,14 @@ def dashboard(ref):
                   dirty=git('status', '--porcelain'), hash=git('rev-parse', '--short', ref),
                   upstream=git('rev-parse', '--short', base), fork=git('rev-parse', '--short', 'origin/main'),
                   fork_url='https://github.com/Xonars/dev.omalauncher-another', branches=[])
-    result.update(counts(base, ref))
+    result.update(counts(base, 'origin/main'))
+    result['selected'] = counts('origin/main', ref)
+    result['full_hash'] = git('rev-parse', '--verify', ref + '^{commit}')
     result['published'] = counts('origin/main', 'HEAD')
     result['own'] = commits(f'{base}..{ref}')
-    result['incoming'] = commits(f'{ref}..{base}')
+    result['incoming'] = commits(f'origin/main..{base}')
+    for row in result['incoming']:
+        row['category'] = classify(row['subject'])
     result['recent'] = commits(ref)
     result['summary'] = git('diff', '--shortstat', base, ref)
     result['files'] = []
@@ -90,17 +170,11 @@ def dashboard(ref):
         added, removed, path = row.split('\t', 2)
         result['files'].append(dict(path=path, added=added, removed=removed))
     result['patches'] = sum(row.startswith('+') for row in git('cherry', base, ref).splitlines())
-    # Core snapshot first. Branch divergence is optional and bounded; deduplicate identical commits.
-    by_sha = {}
-    for name, sha, date, subject in refs[:60]:
-        row = dict(name=name, hash=sha, date=date, subject=subject)
-        try:
-            if sha not in by_sha:
-                by_sha[sha] = counts(base, name)
-            row.update(by_sha[sha])
-        except (RuntimeError, subprocess.TimeoutExpired):
-            row.update(ahead=None, behind=None)
-        result['branches'].append(row)
+    merged = set(git('for-each-ref', '--merged=origin/main', '--format=%(refname:short)', 'refs/heads', 'refs/remotes/origin').splitlines())
+    visible = [row for row in refs if not row[0].startswith('upstream/')]
+    visible.sort(key=lambda row: (row[0] not in ('main', 'origin/main'), row[0] in merged, row[0]))
+    for name, sha, date, subject in visible:
+        result['branches'].append(dict(name=name, hash=sha, date=date, subject=subject, merged=name in merged))
     result['error'] = ''
     return result
 
@@ -119,8 +193,8 @@ def write_snapshot(path, data):
 def cached_dashboard(ref):
     global DEADLINE
     key = hashlib.sha256(ref.encode()).hexdigest()
-    path = CACHE / ("repo-snapshot-" + key + ".json")
-    with (CACHE / ("repo-snapshot-" + key + ".lock")).open("w") as lock:
+    path = CACHE / ("studio-v11-snapshot-" + key + ".json")
+    with (CACHE / ("studio-v11-snapshot-" + key + ".lock")).open("w") as lock:
         old = read_snapshot(path)
         snapshot = old.get("data") or {}
         def response(warning="", refreshing=False):
@@ -160,9 +234,15 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--ref', default='origin/main')
     parser.add_argument('--fetch', action='store_true')
+    parser.add_argument('--ci', action='store_true')
+    parser.add_argument('--history', action='store_true')
     args = parser.parse_args()
     try:
-        if args.fetch:
+        if args.history:
+            print(json.dumps(history_rows(), ensure_ascii=False))
+        elif args.ci:
+            print(json.dumps(ci_preview(args.ref), ensure_ascii=False))
+        elif args.fetch:
             fetch()
             print(json.dumps(sync_state(), ensure_ascii=False))
         else:
