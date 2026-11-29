@@ -1,5 +1,5 @@
 app "OMA · Studio" {
-  meta { owl: 10; version: "1.0.0"; description: "Development and release center for OMA Another"; license: "MIT"; category: "dev" }
+  meta { owl: 18; version: "1.0.0"; description: "Development and release center for OMA Another"; license: "MIT"; category: "dev" }
   title: "OMA · Studio"
   back: view != "Обзор"
   onBack: view = "Обзор"
