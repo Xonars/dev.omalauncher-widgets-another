@@ -1,5 +1,5 @@
 app "OMA · Studio" {
-  meta { owl: 18; version: "1.0.0"; description: "Development and release center for OMA Another"; license: "MIT"; category: "dev" }
+  meta { owl: 18; version: "1.1.0"; description: "Development and release center for OMA Another"; license: "MIT"; category: "dev" }
   title: "OMA · Studio"
   back: view != "Обзор"
   onBack: view = "Обзор"
@@ -481,7 +481,8 @@ def worker(action,args):
             except BlockingIOError:
                 save(busy=False,error=True,message="Другая операция OMA уже выполняется.")
                 return
-            save(busy=True,error=False,message="Операция: "+action)
+            started=time.monotonic()
+            save(busy=True,error=False,action=action,message="Операция: "+action)
             try:
                 perform(action,args)
                 save(busy=False,error=False)
@@ -490,7 +491,7 @@ def worker(action,args):
             finally:
                 state=read_state()
                 with (CACHE/"history.jsonl").open("a") as log:
-                    log.write(json.dumps(dict(at=int(time.time()),action=action,phase=state.get("phase"),error=state.get("error"),
+                    log.write(json.dumps(dict(at=int(time.time()),duration=int(time.monotonic()-started),action=action,phase=state.get("phase"),error=state.get("error"),
                         sha=(state.get(("test" if action in ("ci","local") or (action=="sign" and args[:1]==["test"]) else "release")+"_candidate") or {}).get("sha"),message=state.get("message")),ensure_ascii=False)+"\n")
 
 if __name__=="__main__":
@@ -520,6 +521,9 @@ import os
 from pathlib import Path
 import subprocess
 import time
+import re
+from datetime import datetime
+from collections import deque
 
 REPO = Path.home() / "dev.omalauncher-another"
 CACHE = Path.home() / ".cache/oma-updater"
@@ -575,6 +579,79 @@ def counts(base, ref):
     behind, ahead = map(int, git('rev-list', '--left-right', '--count', f'{base}...{ref}').split())
     return dict(ahead=ahead, behind=behind)
 
+def classify(subject):
+    s = subject.lower()
+    for category, words in (
+        ('Релизы', ('release ', 'versioncode')),
+        ('OWL и виджеты', ('owl', 'widget', 'canvas')),
+        ('Терминал и Linux', ('terminal', 'linux', 'fastfetch', 'x11', 'wayland')),
+        ('Интерфейс', ('keyboard', 'window', 'screen', 'panel', 'ui ')),
+    ):
+        if any(word in s for word in words):
+            return category
+    return 'Прочее'
+
+def history_rows():
+    path = Path.home() / '.cache/oma-studio/history.jsonl'
+    try:
+        with path.open() as stream:
+            lines = deque(stream, maxlen=40)
+    except OSError:
+        lines = []
+    rows = []
+    for line in reversed(lines):
+        try:
+            row = json.loads(line)
+            if not isinstance(row, dict):
+                continue
+            row['date'] = datetime.fromtimestamp(row['at']).strftime('%d.%m %H:%M')
+            row['duration_text'] = str(row['duration']) + ' с' if isinstance(row.get('duration'), int) else '—'
+            rows.append(row)
+        except (ValueError, KeyError, TypeError, OSError, OverflowError):
+            continue
+    return {'rows': rows, 'count': len(rows), 'build_count': sum(x.get('action') in ('ci', 'local') for x in rows)}
+
+def ci_preview(ref):
+    # Display only; worker independently repeats authoritative checks.
+    result = {'ref': ref, 'status': 'unknown', 'label': 'CI не проверен'}
+    try:
+        allowed = git('for-each-ref', '--format=%(refname:short)', 'refs/heads', 'refs/remotes/origin').splitlines()
+        if ref not in allowed or ref == 'origin/HEAD':
+            return result
+        sha = git('rev-parse', '--verify', ref + '^{commit}')
+        if not re.fullmatch(r'[0-9a-f]{40}', sha):
+            return result
+        result['sha'] = sha
+        api = 'repos/Xonars/dev.omalauncher-another'
+        def gh(path):
+            p = subprocess.run(['gh', 'api', api + path], capture_output=True, text=True, timeout=8)
+            if p.returncode:
+                raise RuntimeError('GitHub недоступен')
+            return json.loads(p.stdout)
+        runs = gh('/actions/workflows/ci.yml/runs?head_sha=' + sha + '&per_page=50')['workflow_runs']
+        matching = [x for x in runs if x.get('head_sha') == sha and x.get('event') in ('push', 'pull_request')
+                    and x.get('path') == '.github/workflows/ci.yml'
+                    and x.get('head_repository', {}).get('full_name') == 'Xonars/dev.omalauncher-another'
+                    and x.get('repository', {}).get('full_name') == 'Xonars/dev.omalauncher-another']
+        if not matching:
+            return dict(result, status='missing', label='Нет CI для коммита')
+        run = matching[0]
+        result['run'] = str(run['id'])
+        if run.get('status') != 'completed':
+            return dict(result, status='running', label='CI выполняется / в очереди')
+        if run.get('conclusion') != 'success':
+            return dict(result, status='failed', label='CI завершён без успеха')
+        assets = gh('/actions/runs/' + result['run'] + '/artifacts?per_page=100')['artifacts']
+        choices = [a for a in assets if a.get('name') == 'oma-another-ci-apk' and not a.get('expired')]
+        if len(choices) != 1:
+            return dict(result, status='no_artifact', label='CI успешен, APK недоступен')
+        asset = choices[0]
+        if not re.fullmatch(r'sha256:[0-9a-f]{64}', asset.get('digest') or '') or not 0 < asset.get('size_in_bytes', 0) <= 512*1024*1024:
+            return dict(result, status='no_artifact', label='Метаданные APK не прошли проверку')
+        return dict(result, status='available', label='CI успешен · APK доступен')
+    except (RuntimeError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        return dict(result, status='unknown', label='Не удалось получить CI: сеть или gh')
+
 def dashboard(ref):
     branches = git('for-each-ref', '--format=%(refname:short)%09%(objectname:short)%09%(committerdate:short)%09%(symref)%09%(subject)', 'refs/heads', 'refs/remotes/origin', 'refs/remotes/upstream').splitlines()
     refs = []
@@ -590,10 +667,14 @@ def dashboard(ref):
                   dirty=git('status', '--porcelain'), hash=git('rev-parse', '--short', ref),
                   upstream=git('rev-parse', '--short', base), fork=git('rev-parse', '--short', 'origin/main'),
                   fork_url='https://github.com/Xonars/dev.omalauncher-another', branches=[])
-    result.update(counts(base, ref))
+    result.update(counts(base, 'origin/main'))
+    result['selected'] = counts('origin/main', ref)
+    result['full_hash'] = git('rev-parse', '--verify', ref + '^{commit}')
     result['published'] = counts('origin/main', 'HEAD')
     result['own'] = commits(f'{base}..{ref}')
-    result['incoming'] = commits(f'{ref}..{base}')
+    result['incoming'] = commits(f'origin/main..{base}')
+    for row in result['incoming']:
+        row['category'] = classify(row['subject'])
     result['recent'] = commits(ref)
     result['summary'] = git('diff', '--shortstat', base, ref)
     result['files'] = []
@@ -601,17 +682,11 @@ def dashboard(ref):
         added, removed, path = row.split('\t', 2)
         result['files'].append(dict(path=path, added=added, removed=removed))
     result['patches'] = sum(row.startswith('+') for row in git('cherry', base, ref).splitlines())
-    # Core snapshot first. Branch divergence is optional and bounded; deduplicate identical commits.
-    by_sha = {}
-    for name, sha, date, subject in refs[:60]:
-        row = dict(name=name, hash=sha, date=date, subject=subject)
-        try:
-            if sha not in by_sha:
-                by_sha[sha] = counts(base, name)
-            row.update(by_sha[sha])
-        except (RuntimeError, subprocess.TimeoutExpired):
-            row.update(ahead=None, behind=None)
-        result['branches'].append(row)
+    merged = set(git('for-each-ref', '--merged=origin/main', '--format=%(refname:short)', 'refs/heads', 'refs/remotes/origin').splitlines())
+    visible = [row for row in refs if not row[0].startswith('upstream/')]
+    visible.sort(key=lambda row: (row[0] not in ('main', 'origin/main'), row[0] in merged, row[0]))
+    for name, sha, date, subject in visible:
+        result['branches'].append(dict(name=name, hash=sha, date=date, subject=subject, merged=name in merged))
     result['error'] = ''
     return result
 
@@ -630,8 +705,8 @@ def write_snapshot(path, data):
 def cached_dashboard(ref):
     global DEADLINE
     key = hashlib.sha256(ref.encode()).hexdigest()
-    path = CACHE / ("repo-snapshot-" + key + ".json")
-    with (CACHE / ("repo-snapshot-" + key + ".lock")).open("w") as lock:
+    path = CACHE / ("studio-v11-snapshot-" + key + ".json")
+    with (CACHE / ("studio-v11-snapshot-" + key + ".lock")).open("w") as lock:
         old = read_snapshot(path)
         snapshot = old.get("data") or {}
         def response(warning="", refreshing=False):
@@ -671,9 +746,15 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--ref', default='origin/main')
     parser.add_argument('--fetch', action='store_true')
+    parser.add_argument('--ci', action='store_true')
+    parser.add_argument('--history', action='store_true')
     args = parser.parse_args()
     try:
-        if args.fetch:
+        if args.history:
+            print(json.dumps(history_rows(), ensure_ascii=False))
+        elif args.ci:
+            print(json.dumps(ci_preview(args.ref), ensure_ascii=False))
+        elif args.fetch:
             fetch()
             print(json.dumps(sync_state(), ensure_ascii=False))
         else:
@@ -688,7 +769,8 @@ if __name__ == '__main__':
   source studio = cmd("python -c ${sh(studioHelper)} status") every 3s json
   source now = clock every 1s
   source repo = cmd("python -c ${sh(repoHelper)} --ref ${sh(selectedRef)}") every 30s json timeout 60s
-  source history = cmd("tail -n 12 /root/.cache/oma-studio/history.jsonl 2>/dev/null") every 10s
+  source history = cmd("python -c ${sh(repoHelper)} --history") every 5s json
+  source ci = cmd("python -c ${sh(repoHelper)} --ci --ref ${sh(selectedRef)}") every 60s json timeout 45s
   source buildLog = cmd("tail -c 5000 /root/.cache/oma-studio/build.log 2>/dev/null") every 5s
   state view = "Обзор"
   state selectedRef = "origin/main"
@@ -698,6 +780,11 @@ if __name__ == '__main__':
   state syncOutput = ""
   state notes = ""
   state confirm = ""
+  state branchQuery = ""
+  state showMerged = false
+  state showCommits = false
+  state showLog = false
+  state upstreamGroup = "Все"
   let nav = ["Обзор", "Разработка", "Сборки", "Upstream", "Релизы", "Журнал"]
   let wide = (screenWidth ?? 360) >= owlUiBreakpointMedium
   let busy = studio.busy == true || request != ""
@@ -708,7 +795,10 @@ if __name__ == '__main__':
   let signed = candidate.signed_sha != null
   let accepted = signed && candidate.tested_sha == candidate.signed_sha
   let repoOk = repo != null && repo.ref == selectedRef && repo.error == "" && repo.stale != true
-  let canBuild = repoOk && !startsWith(selectedRef, "upstream/") && !busy
+  let canBuild = repoOk && repo.full_hash != null && !startsWith(selectedRef, "upstream/") && !busy
+  let ciMatches = repoOk && ci.ref == selectedRef && ci.sha == repo.full_hash
+  let currentTest = testCandidate && repoOk && candidate.sha == repo.full_hash
+  let testBusy = busy && (request == "ci" || request == "local" || studio.action == "ci" || studio.action == "local")
   when request != "" && (now - requestedAt >= 5 || (studio.updated ?? 0) >= requestedAt + 1) { request = "" }
   on output { if value != "" && value != "ok" { request = ""; notify("OMA Studio", value) } }
   component OwlRule() {
@@ -836,16 +926,56 @@ if __name__ == '__main__':
       }
     }
   }
+  component StudioBranch(name, hash, subject, date) {
+    Column { fill: width; gap: 4; padding: 8; background: name == selectedRef ? surface : background; onTap: { selectedRef = name; confirm = ""; showCommits = false }
+      Text { text: name; color: name == selectedRef ? accent : foreground; bold: true; font: sans }
+      Text { text: hash + " · " + date; style: small; color: muted }
+      Text { text: subject; font: sans; maxLines: 2 }
+      OwlRule {}
+    }
+  }
+  component CiStatus() {
+    if ciMatches {
+      Text { text: ci.label; font: sans; color: ci.status == "available" ? green : ci.status == "failed" ? red : muted }
+      if ci.run != null { Box { onTap: url("https://github.com/Xonars/dev.omalauncher-another/actions/runs/" + ci.run); OwlAction { label: "Открыть CI"; role: "secondary" } } }
+    } else { Text { text: "Проверяем CI выбранного коммита…"; font: sans; color: muted } }
+  }
+  component HistoryRows(buildOnly) {
+    if history.rows == null || history.count == 0 || (buildOnly && history.build_count == 0) { Text { text: "Операций пока нет."; font: sans; color: muted } }
+    for entry in history.rows ?? [] {
+      if !buildOnly || entry.action == "ci" || entry.action == "local" {
+        Column { fill: width; gap: 4; padding: 8; background: surface
+          Row { fill: width; gap: 8
+            Text { text: entry.action == "ci" ? "APK из CI" : entry.action == "local" ? "Локальная сборка" : entry.action == "check" ? "Проверка main" : entry.action; font: sans; weight: 1; bold: true }
+            Text { text: entry.error == true ? "Ошибка" : "Готово"; font: sans; color: entry.error == true ? red : green }
+          }
+          Text { text: entry.date + " · " + entry.duration_text; style: small; color: muted }
+          Text { text: entry.message ?? "—"; font: sans; maxLines: 4 }
+          if entry.sha != null { Text { text: entry.sha; style: small; color: muted } }
+        }
+      }
+    }
+  }
   component StudioContent() {
     Column { fill: width; gap: owlUiSpaceMd
       if view == "Обзор" {
         OwlHeading { context: "ПРОЕКТ / ОБЗОР"; label: "OMA Studio" }
-        Text { text: "DEVELOPMENT & RELEASE CENTER / 1.0"; style: small; color: muted }
+        Text { text: "DEVELOPMENT & RELEASE CENTER / 1.1"; style: small; color: muted }
         OwlMetric { label: "УСТАНОВЛЕННЫЙ BUILD"; valueText: str(phone.versionCode ?? "—"); tint: foreground }
         OwlDetail { label: "Ветка"; valueText: repo.head ?? "—" }
         OwlDetail { label: "origin/main"; valueText: repo.fork ?? "—" }
         if repoOk && repo.dirty != "" { OwlFeedback { label: "Есть локальные изменения"; tint: yellow } }
-        Box { onTap: view = "Разработка"; OwlAction { label: "Выбрать ветку"; role: "primary" } }
+        if repoOk {
+          Grid { columns: 2; gap: owlUiSpaceSm
+            Column { padding: 8; background: surface; OwlMetric { label: "НОВЫХ UPSTREAM"; valueText: str(repo.behind); tint: accent } }
+            Column { padding: 8; background: surface; OwlMetric { label: "СВОИХ КОММИТОВ"; valueText: str(repo.ahead); tint: foreground } }
+          }
+        }
+        Text { text: "РАБОЧИЕ ОПЕРАЦИИ"; style: small; color: accent }
+        Box { onTap: { view = "Разработка"; confirm = "" }; OwlAction { label: "Тестирование ветки"; role: "primary" } }
+        Text { text: "Выбрать коммит, проверить CI и получить APK."; font: sans; color: muted }
+        Box { onTap: { view = "Upstream"; confirm = "" }; OwlAction { label: "Синхронизация upstream"; role: "secondary" } }
+        if !busy { Box { onTap: syncOutput = run("python -c ${sh(repoHelper)} --fetch"); OwlAction { label: "Обновить сведения Git"; role: "secondary" } } }
         Box { onTap: view = "Релизы"; OwlAction { label: "Подготовить выпуск"; role: "secondary" } }
         Text { text: "Рабочая версия остаётся на основном телефоне. Тестовые APK предназначены для отдельного устройства. Обновления получает OMA Update."; font: sans; color: muted }
       }
@@ -855,43 +985,72 @@ if __name__ == '__main__':
         if repoOk {
           OwlDetail { label: "Коммит"; valueText: repo.hash }
           if repo.dirty != "" { Text { text: "Незакоммиченные изменения не входят в сборку."; color: yellow; font: sans } }
+          OwlDetail { label: "Впереди main"; valueText: str(repo.selected.ahead) }
+          OwlDetail { label: "Позади main"; valueText: str(repo.selected.behind) }
+          CiStatus {}
+          if canBuild { Box { onTap: { view = "Сборки"; confirm = "" }; OwlAction { label: "Подготовить APK этой ветки"; role: "primary" } } }
+          if !busy { Box { onTap: syncOutput = run("python -c ${sh(repoHelper)} --fetch"); OwlAction { label: "Обновить ветки GitHub"; role: "secondary" } } }
+          Input { text: branchQuery; placeholder: "Начало имени ветки…"; onChange: branchQuery = value }
+          Text { text: "ОСНОВНЫЕ ВЕТКИ"; style: small; color: accent }
           for branch in repo.branches ?? [] {
-            if !startsWith(branch.name, "upstream/") {
-              Column { gap: 4; padding: 6; background: branch.name == selectedRef ? surface : background; onTap: { selectedRef = branch.name; confirm = "" }
-                Text { text: branch.name; color: branch.name == selectedRef ? accent : foreground; bold: true }
-                Text { text: branch.hash + " · " + branch.subject; style: small; maxLines: 2 }
+            if branch.name == "main" || branch.name == "origin/main" { StudioBranch { name: branch.name; hash: branch.hash; subject: branch.subject; date: branch.date } }
+          }
+          Text { text: "АКТИВНЫЕ ВЕТКИ · НЕ В MAIN"; style: small; color: accent }
+          for branch in repo.branches ?? [] {
+            if branch.name != "main" && branch.name != "origin/main" && branch.merged != true && (branchQuery == "" || startsWith(branch.name, branchQuery) || startsWith(branch.name, "origin/" + branchQuery)) {
+              StudioBranch { name: branch.name; hash: branch.hash; subject: branch.subject; date: branch.date }
+            }
+          }
+          Box { onTap: showMerged = !showMerged; OwlAction { label: showMerged ? "Скрыть слитые ветки" : "Показать слитые ветки"; role: "secondary" } }
+          if showMerged {
+            for branch in repo.branches ?? [] {
+              if branch.name != "main" && branch.name != "origin/main" && branch.merged == true && (branchQuery == "" || startsWith(branch.name, branchQuery) || startsWith(branch.name, "origin/" + branchQuery)) {
+                StudioBranch { name: branch.name; hash: branch.hash; subject: branch.subject; date: branch.date }
               }
             }
           }
-          OwlRule {}
-          for commit in repo.recent ?? [] {
-            Text { text: commit.hash + " · " + commit.subject; style: small; maxLines: 3 }
+          Box { onTap: showCommits = !showCommits; OwlAction { label: showCommits ? "Скрыть коммиты" : "Последние коммиты"; role: "secondary" } }
+          if showCommits {
+            for commit in repo.recent ?? [] {
+              Column { fill: width; gap: 4; onTap: url("https://github.com/Xonars/dev.omalauncher-another/commit/" + commit.hash)
+                Text { text: commit.hash + " · " + commit.date; style: small; color: accent }
+                Text { text: commit.subject; font: sans }
+                OwlRule {}
+              }
+            }
           }
         } else { Text { text: repo.error ?? "Получаем сведения Git…"; color: muted } }
-        if !busy {
-          Box { onTap: syncOutput = run("python -c ${sh(repoHelper)} --fetch"); OwlAction { label: "Получить ветки GitHub"; role: "secondary" } }
-        }
+        if !repoOk && !busy { Box { onTap: syncOutput = run("python -c ${sh(repoHelper)} --fetch"); OwlAction { label: "Получить ветки GitHub"; role: "secondary" } } }
         Box { onTap: url("https://github.com/Xonars/dev.omalauncher-another/pulls"); OwlAction { label: "Pull Requests"; role: "secondary" } }
-        if canBuild { Box { onTap: view = "Сборки"; OwlAction { label: "Перейти к сборке"; role: "primary" } } }
       }
       if view == "Сборки" {
         OwlHeading { context: "РАЗРАБОТКА / СБОРКИ"; label: "Тестовая сборка" }
         OwlDetail { label: "Ветка"; valueText: selectedRef }
-        if repoOk { OwlDetail { label: "Коммит"; valueText: repo.hash } }
+        if repoOk { OwlDetail { label: "Коммит"; valueText: repo.hash }; CiStatus {} }
+        OwlStep { label: "Выбран точный коммит"; number: 1; phase: repoOk ? "done" : "pending"; duration: "" }
+        OwlStep { label: "Получение и проверка APK"; number: 2; phase: testBusy ? "running" : currentTest && ready ? "done" : "pending"; duration: "" }
+        OwlStep { label: "Локальная подпись"; number: 3; phase: currentTest && signed ? "done" : "pending"; duration: "" }
+        OwlStep { label: "Передача на тестовый телефон (вручную)"; number: 4; phase: "pending"; duration: "" }
         Text { text: "Сборка фиксируется по коммиту. Рабочая копия не переключается. Установка на этот телефон отсутствует."; font: sans; color: muted }
         if canBuild {
           if confirm == "" {
-            Box { onTap: confirm = "ci"; OwlAction { label: "Получить APK из CI"; role: "primary" } }
+            if !ciMatches || ci.status == "unknown" || ci.status == "available" { Box { onTap: confirm = "ci"; OwlAction { label: "Получить APK из CI"; role: "primary" } } }
+            else { Text { text: "APK из CI сейчас недоступен."; font: sans; color: muted } }
             Box { onTap: confirm = "local"; OwlAction { label: "Собрать локально"; role: "secondary" } }
           } else if confirm == "ci" || confirm == "local" {
             OwlDialogHeading { label: "Подготовить тестовый APK?"; description: confirm == "local" ? "Будут выполнены скрипты выбранной доверенной ветки в отдельном worktree. Linux не изолирует их от локальных файлов. Тесты и lint остаются в CI." : "Будет загружен артефакт успешного CI для выбранного коммита." }
             Grid { columns: 2; gap: owlUiSpaceSm
               Box { onTap: confirm = ""; OwlAction { label: "Отмена"; role: "secondary" } }
-              Box { onTap: { request = confirm; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} ${sh(confirm)} ${sh(selectedRef)} ${sh(repo.hash)}"); confirm = "" }; OwlAction { label: "Начать"; role: "primary" } }
+              Box { onTap: { request = confirm; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} ${sh(confirm)} ${sh(selectedRef)} ${sh(repo.full_hash)}"); confirm = "" }; OwlAction { label: "Начать"; role: "primary" } }
             }
           }
         }
-        if testCandidate { CandidateDetails {} }
+        if testCandidate {
+          if !currentTest { Text { text: "Последняя сборка относится к другому коммиту; это не APK текущего выбора."; font: sans; color: yellow } }
+          CandidateDetails {}
+        }
+        OwlHeading { context: "ИСТОРИЯ / СБОРКИ"; label: "Последние операции" }
+        HistoryRows { buildOnly: true }
       }
       if view == "Upstream" {
         OwlHeading { context: "GIT / UPSTREAM"; label: "Синхронизация" }
@@ -900,7 +1059,21 @@ if __name__ == '__main__':
         if repoOk {
           OwlDetail { label: "Своих коммитов"; valueText: str(repo.ahead) }
           OwlDetail { label: "Не включено"; valueText: str(repo.behind) }
-          for commit in repo.incoming ?? [] { Text { text: commit.hash + " · " + commit.subject; style: small; maxLines: 3 } }
+          Text { text: "origin/main ↔ upstream/main. Категории по сообщениям коммитов."; font: sans; color: muted }
+          Grid { columns: 2; gap: 4
+            for group in ["Все", "Релизы", "OWL и виджеты", "Терминал и Linux", "Интерфейс", "Прочее"] {
+              Box { onTap: upstreamGroup = group; OwlChoice { label: group; active: upstreamGroup == group } }
+            }
+          }
+          for commit in repo.incoming ?? [] {
+            if upstreamGroup == "Все" || upstreamGroup == commit.category {
+              Column { fill: width; gap: 4; padding: 6; onTap: url("https://github.com/SimonSchubert/omalauncher/commit/" + commit.hash)
+                Text { text: commit.hash + " · " + commit.date; color: accent; style: small }
+                Text { text: commit.subject; font: sans }
+                OwlRule {}
+              }
+            }
+          }
         }
         if !busy {
           Box { onTap: syncOutput = run("python -c ${sh(repoHelper)} --fetch"); OwlAction { label: "Обновить сведения"; role: "secondary" } }
@@ -911,6 +1084,13 @@ if __name__ == '__main__':
       if view == "Релизы" {
         OwlHeading { context: "СОПРОВОЖДЕНИЕ / РЕЛИЗ"; label: "Стабильный выпуск" }
         Text { text: "Только точный main и успешный push CI. Тестовые и локальные сборки не публикуются."; font: sans; color: muted }
+        OwlStep { label: "main и версия"; number: 1; phase: releaseCandidate ? "done" : "pending"; duration: "" }
+        OwlStep { label: "Успешный push CI и артефакт"; number: 2; phase: releaseCandidate && (candidate.phase == "available" || candidate.published == true) ? "done" : "pending"; duration: "" }
+        OwlStep { label: "Скачать и проверить APK"; number: 3; phase: ready ? "done" : "pending"; duration: "" }
+        OwlStep { label: "Локальная подпись"; number: 4; phase: signed ? "done" : "pending"; duration: "" }
+        OwlStep { label: "Ручная приёмка"; number: 5; phase: accepted ? "done" : "pending"; duration: "" }
+        OwlStep { label: "Черновик и проверка файлов"; number: 6; phase: candidate.draft_id != null ? "done" : "pending"; duration: "" }
+        OwlStep { label: "Публикация"; number: 7; phase: candidate.published == true ? "done" : "pending"; duration: "" }
         if !busy { Box { onTap: { request = "check"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} check") }; OwlAction { label: "Проверить main"; role: "secondary" } } }
         if releaseCandidate {
           if candidate.latest != null { OwlDetail { label: "Опубликован Build"; valueText: str(candidate.latest) } }
@@ -955,11 +1135,16 @@ if __name__ == '__main__':
       }
       if view == "Журнал" {
         OwlHeading { context: "СТУДИЯ / ДИАГНОСТИКА"; label: "Журнал операций" }
-        OwlLog { content: history ?? "История пока пуста" }
+        HistoryRows { buildOnly: false }
         OwlHeading { context: "LOCAL BUILD"; label: "Вывод сборщика" }
-        OwlLog { content: buildLog ?? "Журнал пока пуст" }
-        Box { onTap: copy(buildLog ?? ""); OwlAction { label: "Копировать журнал"; role: "secondary" } }
+        if trim(buildLog ?? "") == "" { Text { text: "Локальная сборка ещё не запускалась или вывод отсутствует."; font: sans; color: muted } }
+        else {
+          Box { onTap: showLog = !showLog; OwlAction { label: showLog ? "Скрыть вывод" : "Показать вывод сборщика"; role: "secondary" } }
+          if showLog { OwlLog { content: buildLog } }
+          Box { onTap: copy(buildLog); OwlAction { label: "Копировать журнал сборки"; role: "secondary" } }
+        }
       }
+      if repo.sync.error != null && repo.sync.error != "" { Text { text: repo.sync.error; font: sans; color: yellow; maxLines: 4 } }
       if studio.message != null { Text { text: studio.message; color: studio.error == true ? red : busy ? accent : foreground; font: sans; maxLines: 8 } }
       if busy { OwlFeedback { label: "Операция выполняется"; tint: accent } }
       Spacer { height: 16 }
@@ -974,10 +1159,11 @@ if __name__ == '__main__':
         Column { weight: 1; fill: height; scroll: true; StudioContent {} }
       }
     } else {
+      Column { weight: 1; fill: width; scroll: true; StudioContent {} }
+      OwlRule {}
       Grid { columns: 3; gap: owlUiSpaceXs
         for name in nav { Box { onTap: { view = name; confirm = "" }; OwlChoice { label: name; active: view == name } } }
       }
-      Column { weight: 1; fill: width; scroll: true; StudioContent {} }
     }
   }
 }
