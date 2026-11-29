@@ -1,0 +1,207 @@
+app "OMA · Studio" {
+  meta { owl: 10; version: "1.0.0"; description: "Development and release center for OMA Another"; license: "MIT"; category: "dev" }
+  title: "OMA · Studio"
+  back: view != "Обзор"
+  onBack: view = "Обзор"
+  icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="40" height="38" rx="5"/><path d="m12 15 8 7-8 7m14 0h10M5 11h38"/></svg>"""
+  requires { pacman: ["python", "git", "github-cli", "bash", "coreutils", "curl", "libarchive", "make", "perl", "jdk25-openjdk", "cmake", "ninja", "glibc", "patch", "sed", "gawk", "grep", "binutils"] }
+  // @tokens
+  // @helpers
+  source phone = cmd("omalauncher version") every 10s json
+  source studio = cmd("python -c ${sh(studioHelper)} status") every 3s json
+  source now = clock every 1s
+  source repo = cmd("python -c ${sh(repoHelper)} --ref ${sh(selectedRef)}") every 30s json timeout 60s
+  source history = cmd("tail -n 12 /root/.cache/oma-studio/history.jsonl 2>/dev/null") every 10s
+  source buildLog = cmd("tail -c 5000 /root/.cache/oma-studio/build.log 2>/dev/null") every 5s
+  state view = "Обзор"
+  state selectedRef = "origin/main"
+  state request = ""
+  state requestedAt = 0
+  state output = ""
+  state syncOutput = ""
+  state notes = ""
+  state confirm = ""
+  let nav = ["Обзор", "Разработка", "Сборки", "Upstream", "Релизы", "Журнал"]
+  let wide = (screenWidth ?? 360) >= owlUiBreakpointMedium
+  let busy = studio.busy == true || request != ""
+  let candidate = studio.candidate
+  let testCandidate = candidate.kind == "test"
+  let releaseCandidate = candidate.kind == "release"
+  let ready = candidate.raw != null
+  let signed = candidate.signed_sha != null
+  let accepted = signed && candidate.tested_sha == candidate.signed_sha
+  let repoOk = repo != null && repo.ref == selectedRef && repo.error == "" && repo.stale != true
+  let canBuild = repoOk && !startsWith(selectedRef, "upstream/") && !busy
+  let baseCommand = "python -c " + sh(studioLauncher) + " " + sh(studioHelper)
+  when request != "" && (now - requestedAt >= 5 || (studio.updated ?? 0) >= requestedAt + 1) { request = "" }
+  on output { if value != "" && value != "ok" { request = ""; notify("OMA Studio", value) } }
+  // @components
+  component CandidateDetails() {
+    if candidate.sha != null {
+      OwlDetail { label: "Коммит"; valueText: candidate.sha }
+      OwlDetail { label: "Версия"; valueText: candidate.version + " / " + str(candidate.code) }
+      if candidate.run != null {
+        Box { onTap: url("https://github.com/Xonars/dev.omalauncher-another/actions/runs/" + candidate.run); OwlAction { label: "Открыть CI"; role: "secondary" } }
+      }
+      if candidate.source == "local" { Text { text: "Локальная сборка: тесты и lint не запускались. Не является релизным артефактом."; color: yellow; font: sans } }
+      if candidate.source == "ci" && candidate.artifact != null { Text { text: "Артефакт успешного CI · проверяется SHA-256"; color: green; font: sans } }
+      if ready {
+        Text { text: candidate.folder; style: small; color: muted }
+        if !signed && !busy {
+          Text { text: "Подпись выполняется в локальном терминале с вводом пароля. Команда готова; копировать её не нужно."; font: sans; color: muted }
+          Box { onTap: terminal("python -c " + sh(studioHelper) + " sign", "OMA Studio · подпись"); OwlAction { label: "Подписать APK"; role: "primary" } }
+        }
+      }
+      if signed {
+        OwlFeedback { label: "Подпись и APK проверены"; tint: green }
+        Text { text: candidate.signed; style: small }
+        Box { onTap: copy(candidate.signed); OwlAction { label: "Копировать путь APK"; role: "secondary" } }
+        Text { text: "Передайте APK на отдельный тестовый телефон. Studio не заменяет лаунчер на этом устройстве."; font: sans; color: muted }
+      }
+    }
+  }
+  component StudioContent() {
+    Column { fill: width; gap: owlUiSpaceMd
+      if view == "Обзор" {
+        OwlHeading { context: "ПРОЕКТ / ОБЗОР"; label: "OMA Studio" }
+        Text { text: "DEVELOPMENT & RELEASE CENTER / 1.0"; style: small; color: muted }
+        OwlMetric { label: "УСТАНОВЛЕННЫЙ BUILD"; valueText: str(phone.versionCode ?? "—"); tint: foreground }
+        OwlDetail { label: "Ветка"; valueText: repo.head ?? "—" }
+        OwlDetail { label: "origin/main"; valueText: repo.fork ?? "—" }
+        if repoOk && repo.dirty != "" { OwlFeedback { label: "Есть локальные изменения"; tint: yellow } }
+        Box { onTap: view = "Разработка"; OwlAction { label: "Выбрать ветку"; role: "primary" } }
+        Box { onTap: view = "Релизы"; OwlAction { label: "Подготовить выпуск"; role: "secondary" } }
+        Text { text: "Рабочая версия остаётся на основном телефоне. Тестовые APK предназначены для отдельного устройства. Обновления получает OMA Update."; font: sans; color: muted }
+      }
+      if view == "Разработка" {
+        OwlHeading { context: "GIT / РАЗРАБОТКА"; label: "Ветки и коммиты" }
+        OwlDetail { label: "Выбрано"; valueText: selectedRef }
+        if repoOk {
+          OwlDetail { label: "Коммит"; valueText: repo.hash }
+          if repo.dirty != "" { Text { text: "Незакоммиченные изменения не входят в сборку."; color: yellow; font: sans } }
+          for branch in repo.branches ?? [] {
+            if !startsWith(branch.name, "upstream/") {
+              Column { gap: 4; padding: 6; background: branch.name == selectedRef ? surface : background; onTap: { selectedRef = branch.name; confirm = "" }
+                Text { text: branch.name; color: branch.name == selectedRef ? accent : foreground; bold: true }
+                Text { text: branch.hash + " · " + branch.subject; style: small; maxLines: 2 }
+              }
+            }
+          }
+          OwlRule {}
+          for commit in repo.recent ?? [] {
+            Text { text: commit.hash + " · " + commit.subject; style: small; maxLines: 3 }
+          }
+        } else { Text { text: repo.error ?? "Получаем сведения Git…"; color: muted } }
+        if !busy {
+          Box { onTap: syncOutput = run("python -c ${sh(repoHelper)} --fetch"); OwlAction { label: "Получить ветки GitHub"; role: "secondary" } }
+        }
+        Box { onTap: url("https://github.com/Xonars/dev.omalauncher-another/pulls"); OwlAction { label: "Pull Requests"; role: "secondary" } }
+        if canBuild { Box { onTap: view = "Сборки"; OwlAction { label: "Перейти к сборке"; role: "primary" } } }
+      }
+      if view == "Сборки" {
+        OwlHeading { context: "РАЗРАБОТКА / СБОРКИ"; label: "Тестовая сборка" }
+        OwlDetail { label: "Ветка"; valueText: selectedRef }
+        if repoOk { OwlDetail { label: "Коммит"; valueText: repo.hash } }
+        Text { text: "Сборка фиксируется по коммиту. Рабочая копия не переключается. Установка на этот телефон отсутствует."; font: sans; color: muted }
+        if canBuild {
+          if confirm == "" {
+            Box { onTap: confirm = "ci"; OwlAction { label: "Получить APK из CI"; role: "primary" } }
+            Box { onTap: confirm = "local"; OwlAction { label: "Собрать локально"; role: "secondary" } }
+          } else if confirm == "ci" || confirm == "local" {
+            OwlDialogHeading { label: "Подготовить тестовый APK?"; description: confirm == "local" ? "Будут выполнены скрипты выбранной доверенной ветки в отдельном worktree. Linux не изолирует их от локальных файлов. Тесты и lint остаются в CI." : "Будет загружен артефакт успешного CI для выбранного коммита." }
+            Grid { columns: 2; gap: owlUiSpaceSm
+              Box { onTap: confirm = ""; OwlAction { label: "Отмена"; role: "secondary" } }
+              Box { onTap: { request = confirm; requestedAt = now; output = run(baseCommand + " " + sh(confirm) + " " + sh(selectedRef) + " " + sh(repo.hash)); confirm = "" }; OwlAction { label: "Начать"; role: "primary" } }
+            }
+          }
+        }
+        if testCandidate { CandidateDetails {} }
+      }
+      if view == "Upstream" {
+        OwlHeading { context: "GIT / UPSTREAM"; label: "Синхронизация" }
+        OwlDetail { label: "Форк"; valueText: repo.fork ?? "—" }
+        OwlDetail { label: "Upstream"; valueText: repo.upstream ?? "—" }
+        if repoOk {
+          OwlDetail { label: "Своих коммитов"; valueText: str(repo.ahead) }
+          OwlDetail { label: "Не включено"; valueText: str(repo.behind) }
+          for commit in repo.incoming ?? [] { Text { text: commit.hash + " · " + commit.subject; style: small; maxLines: 3 } }
+        }
+        if !busy {
+          Box { onTap: syncOutput = run("python -c ${sh(repoHelper)} --fetch"); OwlAction { label: "Обновить сведения"; role: "secondary" } }
+          Box { onTap: ask("Проверь репозиторий /root/dev.omalauncher-another, рабочие копии и upstream/main. Подготовь план синхронизации без изменения файлов, merge, push или сборки. Сохрани функции Another.", "codex"); OwlAction { label: "Диагностика Codex"; role: "secondary" } }
+        }
+        Box { onTap: url("https://github.com/SimonSchubert/omalauncher"); OwlAction { label: "Открыть upstream"; role: "secondary" } }
+      }
+      if view == "Релизы" {
+        OwlHeading { context: "СОПРОВОЖДЕНИЕ / РЕЛИЗ"; label: "Стабильный выпуск" }
+        Text { text: "Только точный main и успешный push CI. Тестовые и локальные сборки не публикуются."; font: sans; color: muted }
+        if !busy { Box { onTap: { request = "check"; requestedAt = now; output = run(baseCommand + " check") }; OwlAction { label: "Проверить main"; role: "secondary" } } }
+        if releaseCandidate {
+          if candidate.latest != null { OwlDetail { label: "Опубликован Build"; valueText: str(candidate.latest) } }
+          if candidate.tag != null { OwlDetail { label: "Тег"; valueText: candidate.tag } }
+          CandidateDetails {}
+          if candidate.phase == "available" && !ready && !busy {
+            Box { onTap: { request = "download"; requestedAt = now; output = run(baseCommand + " download") }; OwlAction { label: "Скачать артефакт"; role: "primary" } }
+          }
+          if signed && !accepted && !busy {
+            OwlDialogHeading { label: "Проверка на тестовом устройстве"; description: "Установите именно этот подписанный APK на отдельном телефоне, проверьте запуск и функции. Подтверждение ручное." }
+            if confirm != "tested" {
+              Box { onTap: confirm = "tested"; OwlAction { label: "Подтвердить проверку…"; role: "secondary" } }
+            } else {
+              Grid { columns: 2; gap: owlUiSpaceSm
+                Box { onTap: confirm = ""; OwlAction { label: "Отмена"; role: "secondary" } }
+                Box { onTap: { request = "tested"; requestedAt = now; output = run(baseCommand + " tested"); confirm = "" }; OwlAction { label: "APK проверен"; role: "primary" } }
+              }
+            }
+          }
+          if accepted { OwlFeedback { label: "Ручная приёмка отмечена"; tint: green } }
+          if accepted && candidate.draft_id == null && !busy {
+            Text { text: "Описание изменений"; bold: true }
+            Input { value: notes; placeholder: "Что нового в версии"; onChange: notes = value }
+            if trim(notes) != "" {
+              Box { onTap: { request = "draft"; requestedAt = now; output = run(baseCommand + " draft " + sh(notes)) }; OwlAction { label: "Создать черновик GitHub"; role: "primary" } }
+            }
+          }
+          if candidate.draft_id != null && studio.phase != "published" && !busy {
+            Box { onTap: url("https://github.com/Xonars/dev.omalauncher-another/releases"); OwlAction { label: "Просмотреть черновик"; role: "secondary" } }
+            if confirm != "publish" {
+              Box { onTap: confirm = "publish"; OwlAction { label: "Опубликовать…"; role: "primary" } }
+            } else {
+              OwlDialogHeading { label: "Выпустить стабильное обновление?"; description: "APK и release.json будут повторно сверены с черновиком. Обновление станет доступно пользователям." }
+              Grid { columns: 2; gap: owlUiSpaceSm
+                Box { onTap: confirm = ""; OwlAction { label: "Отмена"; role: "secondary" } }
+                Box { onTap: { request = "publish"; requestedAt = now; output = run(baseCommand + " publish"); confirm = "" }; OwlAction { label: "Выпустить"; role: "danger" } }
+              }
+            }
+          }
+          if studio.phase == "published" { OwlFeedback { label: "Опубликовано · откройте OMA Update"; tint: green } }
+        }
+      }
+      if view == "Журнал" {
+        OwlHeading { context: "СТУДИЯ / ДИАГНОСТИКА"; label: "Журнал операций" }
+        OwlLog { content: history ?? "История пока пуста" }
+        OwlHeading { context: "LOCAL BUILD"; label: "Вывод сборщика" }
+        OwlLog { content: buildLog ?? "Журнал пока пуст" }
+        Box { onTap: copy(buildLog ?? ""); OwlAction { label: "Копировать журнал"; role: "secondary" } }
+      }
+      if studio.message != null { Text { text: studio.message; color: studio.error == true ? red : busy ? accent : foreground; font: sans; maxLines: 8 } }
+      if busy { OwlFeedback { label: "Операция выполняется"; tint: accent } }
+      Spacer { height: 16 }
+    }
+  }
+  Column { fill: true; padding: owlUiSpaceMd; gap: owlUiSpaceSm
+    if wide {
+      Row { fill: true; gap: owlUiSpaceMd
+        Column { width: 172; fill: height; scroll: true; gap: owlUiSpaceXs
+          for name in nav { Row { fill: width; height: owlUiTouchMin; onTap: { view = name; confirm = "" }; OwlNavItem { label: name; active: view == name } } }
+        }
+        Column { weight: 1; fill: height; scroll: true; StudioContent {} }
+      }
+    } else {
+      Grid { columns: 3; gap: owlUiSpaceXs
+        for name in nav { Box { onTap: { view = name; confirm = "" }; OwlChoice { label: name; active: view == name } } }
+      }
+      Column { weight: 1; fill: width; scroll: true; StudioContent {} }
+    }
+  }
+}

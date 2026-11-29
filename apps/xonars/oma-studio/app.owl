@@ -1,0 +1,1166 @@
+app "OMA · Studio" {
+  meta { owl: 10; version: "1.0.0"; description: "Development and release center for OMA Another"; license: "MIT"; category: "dev" }
+  title: "OMA · Studio"
+  back: view != "Обзор"
+  onBack: view = "Обзор"
+  icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="40" height="38" rx="5"/><path d="m12 15 8 7-8 7m14 0h10M5 11h38"/></svg>"""
+  requires { pacman: ["python", "git", "github-cli", "bash", "coreutils", "curl", "libarchive", "make", "perl", "jdk25-openjdk", "cmake", "ninja", "glibc", "patch", "sed", "gawk", "grep", "binutils"] }
+  let owlUiSpaceXs = 4
+  let owlUiSpaceSm = 8
+  let owlUiSpaceMd = 12
+  let owlUiSpaceLg = 16
+  let owlUiSpaceXl = 24
+  let owlUiTextBody = 14
+  let owlUiTextTitle = 24
+  let owlUiTouchMin = 48
+  let owlUiMarkerWidth = 3
+  let owlUiRuleWidth = 1
+  let owlUiBreakpointMedium = 600
+  let owlUiBreakpointExpanded = 840
+  let studioHelper = """
+import base64
+import json
+import re
+import subprocess
+import sys
+
+REPO = "Xonars/dev.omalauncher-another"
+API = "repos/" + REPO
+
+def gh(*args):
+    p = subprocess.run(["gh", *args], capture_output=True, text=True, timeout=12)
+    if p.returncode:
+        raise RuntimeError("GitHub недоступен. Проверьте gh auth status и сеть.")
+    return json.loads(p.stdout)
+
+def api(path):
+    return gh("api", API + path)
+
+def source_version(text):
+    codes = re.findall(r"^\s*versionCode\s*=\s*(\d+)\s*$", text, re.M)
+    names = re.findall(r'^\s*versionName\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"\s*
+  source phone = cmd("omalauncher version") every 10s json
+  source studio = cmd("python -c ${sh(studioHelper)} status") every 3s json
+  source now = clock every 1s
+  source repo = cmd("python -c ${sh(repoHelper)} --ref ${sh(selectedRef)}") every 30s json timeout 60s
+  source history = cmd("tail -n 12 /root/.cache/oma-studio/history.jsonl 2>/dev/null") every 10s
+  source buildLog = cmd("tail -c 5000 /root/.cache/oma-studio/build.log 2>/dev/null") every 5s
+  state view = "Обзор"
+  state selectedRef = "origin/main"
+  state request = ""
+  state requestedAt = 0
+  state output = ""
+  state syncOutput = ""
+  state notes = ""
+  state confirm = ""
+  let nav = ["Обзор", "Разработка", "Сборки", "Upstream", "Релизы", "Журнал"]
+  let wide = (screenWidth ?? 360) >= owlUiBreakpointMedium
+  let busy = studio.busy == true || request != ""
+  let candidate = studio.candidate
+  let testCandidate = candidate.kind == "test"
+  let releaseCandidate = candidate.kind == "release"
+  let ready = candidate.raw != null
+  let signed = candidate.signed_sha != null
+  let accepted = signed && candidate.tested_sha == candidate.signed_sha
+  let repoOk = repo != null && repo.ref == selectedRef && repo.error == "" && repo.stale != true
+  let canBuild = repoOk && !startsWith(selectedRef, "upstream/") && !busy
+  let baseCommand = "python -c " + sh(studioLauncher) + " " + sh(studioHelper)
+  when request != "" && (now - requestedAt >= 5 || (studio.updated ?? 0) >= requestedAt + 1) { request = "" }
+  on output { if value != "" && value != "ok" { request = ""; notify("OMA Studio", value) } }
+  component OwlRule() {
+    Spacer { height: owlUiRuleWidth; fill: width; background: alpha(muted, 0.35) }
+  }
+  component OwlHeading(context, label) {
+    Column { fill: width; gap: 5
+      Text { text: context; font: mono; fontSize: 11; color: accent }
+      Text { font: sans; text: label; fontSize: owlUiTextTitle; bold: true; color: foreground }
+      OwlRule {}
+    }
+  }
+  component OwlChoice(label, active) {
+    Column { fill: width; gap: 0; height: owlUiTouchMin
+      Box { fill: width; height: owlUiTouchMin - owlUiMarkerWidth; align: center; background: active ? alpha(accent, 0.10) : alpha(surface, 0)
+        Text { font: sans; text: label; color: active ? accent : foreground; fontSize: 12; align: center; fill: width; maxLines: 1 }
+      }
+      Spacer { fill: width; height: owlUiMarkerWidth; background: active ? accent : alpha(muted, 0) }
+    }
+  }
+  component OwlDetail(label, valueText) {
+    Grid { columns: 2; gap: 8
+      Text { text: label; font: sans; fontSize: owlUiTextBody; fill: width }
+      Text { text: valueText; font: mono; fontSize: 12; color: accent; fill: width; align: end }
+    }
+    OwlRule {}
+  }
+  component OwlAction(label, role) {
+    Box { fill: width; height: owlUiTouchMin; align: center; padding: 6; background: role == "primary" ? accent : role == "disabled" ? surface : background; border: 1; borderColor: role == "danger" ? red : role == "disabled" ? muted : accent; radius: 2 * corners
+      Text { text: label; font: sans; fontSize: owlUiTextBody; bold: role == "primary"; color: role == "primary" ? background : role == "danger" ? red : role == "disabled" ? muted : accent; fill: width; align: center }
+    }
+  }
+  component OwlFeedback(label, tint) {
+    Row { fill: width; height: 44; gap: 8; background: surface; align: center
+      Spacer { width: owlUiMarkerWidth; height: 44; background: tint }
+      Text { text: label; font: sans; color: tint; fontSize: owlUiTextBody }
+    }
+  }
+  component OwlToggle(active) {
+    Row { width: 64; height: 26; gap: 4; padding: 3; border: 1; borderColor: active ? accent : muted; align: center
+      if active { Text { text: "ON"; font: mono; fontSize: 10; weight: 1; align: center } }
+      Box { width: 24; height: 18; background: active ? accent : muted }
+      if !active { Text { text: "OFF"; font: mono; fontSize: 10; weight: 1; align: center } }
+    }
+  }
+  component OwlCheckbox(active) {
+    Box { width: 22; height: 22; align: center; border: 1; borderColor: accent; background: active ? accent : background
+      Text { text: active ? "✓" : ""; color: background; font: sans; align: center }
+    }
+  }
+  component OwlMenuItem(label, glyph) {
+    Row { fill: width; height: owlUiTouchMin; gap: owlUiSpaceMd; padding: [owlUiSpaceSm, 0]; align: center
+      Text { text: glyph; font: sans; color: accent; fontSize: 16; width: 24; align: center }
+      Text { text: label; font: sans; fontSize: owlUiTextBody; color: foreground }
+    }
+  }
+  component OwlDialogHeading(label, description) {
+    Column { fill: width; gap: owlUiSpaceSm
+      Text { text: label; font: sans; fontSize: 18; bold: true }
+      Text { text: description; font: sans; color: muted; fontSize: owlUiTextBody }
+      OwlRule {}
+    }
+  }
+  component OwlStatusHeading(label, description, tint) {
+    Row { fill: width; gap: owlUiSpaceSm; align: center
+      Spacer { width: owlUiMarkerWidth; height: 44; background: tint }
+      Column { weight: 1; gap: 4
+        Text { text: label; font: sans; fontSize: 20; bold: true; color: foreground }
+        Text { text: description; font: sans; fontSize: owlUiTextBody; color: muted }
+      }
+    }
+  }
+  component OwlMetric(label, valueText, tint) {
+    Column { fill: width; gap: 4
+      Text { text: valueText; font: mono; fontSize: 28; color: tint }
+      Text { text: label; font: sans; fontSize: 12; color: muted }
+    }
+  }
+  component OwlStep(label, number, phase, duration) {
+    Row { fill: width; gap: owlUiSpaceSm; align: center
+      Text { text: str(number); font: mono; fontSize: 12; color: muted; width: 20 }
+      Text { text: label; font: sans; fontSize: owlUiTextBody; weight: 1; color: phase == "pending" ? muted : foreground }
+      if duration != "" { Text { text: duration; font: mono; fontSize: 11; color: muted } }
+      Text { text: phase == "done" ? "✓" : phase == "failed" ? "×" : phase == "running" ? "●" : "○"; width: 20; color: phase == "done" ? green : phase == "failed" ? red : phase == "running" ? accent : muted }
+    }
+  }
+  component OwlNavItem(label, active) {
+    Row { fill: width; height: owlUiTouchMin; gap: owlUiSpaceSm; align: center; background: active ? alpha(accent, 0.10) : alpha(surface, 0)
+      Spacer { width: owlUiMarkerWidth; height: owlUiTouchMin; background: active ? accent : alpha(accent, 0) }
+      Text { text: label; font: sans; color: active ? accent : foreground; fontSize: owlUiTextBody }
+    }
+  }
+  component OwlChangelogRow(label, reference) {
+    Row { fill: width; gap: owlUiSpaceSm; align: start
+      Text { text: label; font: sans; fontSize: owlUiTextBody; weight: 1 }
+      if reference != "" { Text { text: reference; font: mono; fontSize: 12; color: accent } }
+    }
+  }
+  component OwlLog(content) {
+    Column { fill: width; padding: owlUiSpaceSm; gap: 4; background: surface
+      Text { text: content; font: mono; fontSize: 12; maxLines: 100 }
+    }
+  }
+  component CandidateDetails() {
+    if candidate.sha != null {
+      OwlDetail { label: "Коммит"; valueText: candidate.sha }
+      OwlDetail { label: "Версия"; valueText: candidate.version + " / " + str(candidate.code) }
+      if candidate.run != null {
+        Box { onTap: url("https://github.com/Xonars/dev.omalauncher-another/actions/runs/" + candidate.run); OwlAction { label: "Открыть CI"; role: "secondary" } }
+      }
+      if candidate.source == "local" { Text { text: "Локальная сборка: тесты и lint не запускались. Не является релизным артефактом."; color: yellow; font: sans } }
+      if candidate.source == "ci" && candidate.artifact != null { Text { text: "Артефакт успешного CI · проверяется SHA-256"; color: green; font: sans } }
+      if ready {
+        Text { text: candidate.folder; style: small; color: muted }
+        if !signed && !busy {
+          Text { text: "Подпись выполняется в локальном терминале с вводом пароля. Команда готова; копировать её не нужно."; font: sans; color: muted }
+          Box { onTap: terminal("python -c " + sh(studioHelper) + " sign", "OMA Studio · подпись"); OwlAction { label: "Подписать APK"; role: "primary" } }
+        }
+      }
+      if signed {
+        OwlFeedback { label: "Подпись и APK проверены"; tint: green }
+        Text { text: candidate.signed; style: small }
+        Box { onTap: copy(candidate.signed); OwlAction { label: "Копировать путь APK"; role: "secondary" } }
+        Text { text: "Передайте APK на отдельный тестовый телефон. Studio не заменяет лаунчер на этом устройстве."; font: sans; color: muted }
+      }
+    }
+  }
+  component StudioContent() {
+    Column { fill: width; gap: owlUiSpaceMd
+      if view == "Обзор" {
+        OwlHeading { context: "ПРОЕКТ / ОБЗОР"; label: "OMA Studio" }
+        Text { text: "DEVELOPMENT & RELEASE CENTER / 1.0"; style: small; color: muted }
+        OwlMetric { label: "УСТАНОВЛЕННЫЙ BUILD"; valueText: str(phone.versionCode ?? "—"); tint: foreground }
+        OwlDetail { label: "Ветка"; valueText: repo.head ?? "—" }
+        OwlDetail { label: "origin/main"; valueText: repo.fork ?? "—" }
+        if repoOk && repo.dirty != "" { OwlFeedback { label: "Есть локальные изменения"; tint: yellow } }
+        Box { onTap: view = "Разработка"; OwlAction { label: "Выбрать ветку"; role: "primary" } }
+        Box { onTap: view = "Релизы"; OwlAction { label: "Подготовить выпуск"; role: "secondary" } }
+        Text { text: "Рабочая версия остаётся на основном телефоне. Тестовые APK предназначены для отдельного устройства. Обновления получает OMA Update."; font: sans; color: muted }
+      }
+      if view == "Разработка" {
+        OwlHeading { context: "GIT / РАЗРАБОТКА"; label: "Ветки и коммиты" }
+        OwlDetail { label: "Выбрано"; valueText: selectedRef }
+        if repoOk {
+          OwlDetail { label: "Коммит"; valueText: repo.hash }
+          if repo.dirty != "" { Text { text: "Незакоммиченные изменения не входят в сборку."; color: yellow; font: sans } }
+          for branch in repo.branches ?? [] {
+            if !startsWith(branch.name, "upstream/") {
+              Column { gap: 4; padding: 6; background: branch.name == selectedRef ? surface : background; onTap: { selectedRef = branch.name; confirm = "" }
+                Text { text: branch.name; color: branch.name == selectedRef ? accent : foreground; bold: true }
+                Text { text: branch.hash + " · " + branch.subject; style: small; maxLines: 2 }
+              }
+            }
+          }
+          OwlRule {}
+          for commit in repo.recent ?? [] {
+            Text { text: commit.hash + " · " + commit.subject; style: small; maxLines: 3 }
+          }
+        } else { Text { text: repo.error ?? "Получаем сведения Git…"; color: muted } }
+        if !busy {
+          Box { onTap: syncOutput = run("python -c ${sh(repoHelper)} --fetch"); OwlAction { label: "Получить ветки GitHub"; role: "secondary" } }
+        }
+        Box { onTap: url("https://github.com/Xonars/dev.omalauncher-another/pulls"); OwlAction { label: "Pull Requests"; role: "secondary" } }
+        if canBuild { Box { onTap: view = "Сборки"; OwlAction { label: "Перейти к сборке"; role: "primary" } } }
+      }
+      if view == "Сборки" {
+        OwlHeading { context: "РАЗРАБОТКА / СБОРКИ"; label: "Тестовая сборка" }
+        OwlDetail { label: "Ветка"; valueText: selectedRef }
+        if repoOk { OwlDetail { label: "Коммит"; valueText: repo.hash } }
+        Text { text: "Сборка фиксируется по коммиту. Рабочая копия не переключается. Установка на этот телефон отсутствует."; font: sans; color: muted }
+        if canBuild {
+          if confirm == "" {
+            Box { onTap: confirm = "ci"; OwlAction { label: "Получить APK из CI"; role: "primary" } }
+            Box { onTap: confirm = "local"; OwlAction { label: "Собрать локально"; role: "secondary" } }
+          } else if confirm == "ci" || confirm == "local" {
+            OwlDialogHeading { label: "Подготовить тестовый APK?"; description: confirm == "local" ? "Будут выполнены скрипты выбранной доверенной ветки в отдельном worktree. Linux не изолирует их от локальных файлов. Тесты и lint остаются в CI." : "Будет загружен артефакт успешного CI для выбранного коммита." }
+            Grid { columns: 2; gap: owlUiSpaceSm
+              Box { onTap: confirm = ""; OwlAction { label: "Отмена"; role: "secondary" } }
+              Box { onTap: { request = confirm; requestedAt = now; output = run(baseCommand + " " + sh(confirm) + " " + sh(selectedRef) + " " + sh(repo.hash)); confirm = "" }; OwlAction { label: "Начать"; role: "primary" } }
+            }
+          }
+        }
+        if testCandidate { CandidateDetails {} }
+      }
+      if view == "Upstream" {
+        OwlHeading { context: "GIT / UPSTREAM"; label: "Синхронизация" }
+        OwlDetail { label: "Форк"; valueText: repo.fork ?? "—" }
+        OwlDetail { label: "Upstream"; valueText: repo.upstream ?? "—" }
+        if repoOk {
+          OwlDetail { label: "Своих коммитов"; valueText: str(repo.ahead) }
+          OwlDetail { label: "Не включено"; valueText: str(repo.behind) }
+          for commit in repo.incoming ?? [] { Text { text: commit.hash + " · " + commit.subject; style: small; maxLines: 3 } }
+        }
+        if !busy {
+          Box { onTap: syncOutput = run("python -c ${sh(repoHelper)} --fetch"); OwlAction { label: "Обновить сведения"; role: "secondary" } }
+          Box { onTap: ask("Проверь репозиторий /root/dev.omalauncher-another, рабочие копии и upstream/main. Подготовь план синхронизации без изменения файлов, merge, push или сборки. Сохрани функции Another.", "codex"); OwlAction { label: "Диагностика Codex"; role: "secondary" } }
+        }
+        Box { onTap: url("https://github.com/SimonSchubert/omalauncher"); OwlAction { label: "Открыть upstream"; role: "secondary" } }
+      }
+      if view == "Релизы" {
+        OwlHeading { context: "СОПРОВОЖДЕНИЕ / РЕЛИЗ"; label: "Стабильный выпуск" }
+        Text { text: "Только точный main и успешный push CI. Тестовые и локальные сборки не публикуются."; font: sans; color: muted }
+        if !busy { Box { onTap: { request = "check"; requestedAt = now; output = run(baseCommand + " check") }; OwlAction { label: "Проверить main"; role: "secondary" } } }
+        if releaseCandidate {
+          if candidate.latest != null { OwlDetail { label: "Опубликован Build"; valueText: str(candidate.latest) } }
+          if candidate.tag != null { OwlDetail { label: "Тег"; valueText: candidate.tag } }
+          CandidateDetails {}
+          if candidate.phase == "available" && !ready && !busy {
+            Box { onTap: { request = "download"; requestedAt = now; output = run(baseCommand + " download") }; OwlAction { label: "Скачать артефакт"; role: "primary" } }
+          }
+          if signed && !accepted && !busy {
+            OwlDialogHeading { label: "Проверка на тестовом устройстве"; description: "Установите именно этот подписанный APK на отдельном телефоне, проверьте запуск и функции. Подтверждение ручное." }
+            if confirm != "tested" {
+              Box { onTap: confirm = "tested"; OwlAction { label: "Подтвердить проверку…"; role: "secondary" } }
+            } else {
+              Grid { columns: 2; gap: owlUiSpaceSm
+                Box { onTap: confirm = ""; OwlAction { label: "Отмена"; role: "secondary" } }
+                Box { onTap: { request = "tested"; requestedAt = now; output = run(baseCommand + " tested"); confirm = "" }; OwlAction { label: "APK проверен"; role: "primary" } }
+              }
+            }
+          }
+          if accepted { OwlFeedback { label: "Ручная приёмка отмечена"; tint: green } }
+          if accepted && candidate.draft_id == null && !busy {
+            Text { text: "Описание изменений"; bold: true }
+            Input { value: notes; placeholder: "Что нового в версии"; onChange: notes = value }
+            if trim(notes) != "" {
+              Box { onTap: { request = "draft"; requestedAt = now; output = run(baseCommand + " draft " + sh(notes)) }; OwlAction { label: "Создать черновик GitHub"; role: "primary" } }
+            }
+          }
+          if candidate.draft_id != null && studio.phase != "published" && !busy {
+            Box { onTap: url("https://github.com/Xonars/dev.omalauncher-another/releases"); OwlAction { label: "Просмотреть черновик"; role: "secondary" } }
+            if confirm != "publish" {
+              Box { onTap: confirm = "publish"; OwlAction { label: "Опубликовать…"; role: "primary" } }
+            } else {
+              OwlDialogHeading { label: "Выпустить стабильное обновление?"; description: "APK и release.json будут повторно сверены с черновиком. Обновление станет доступно пользователям." }
+              Grid { columns: 2; gap: owlUiSpaceSm
+                Box { onTap: confirm = ""; OwlAction { label: "Отмена"; role: "secondary" } }
+                Box { onTap: { request = "publish"; requestedAt = now; output = run(baseCommand + " publish"); confirm = "" }; OwlAction { label: "Выпустить"; role: "danger" } }
+              }
+            }
+          }
+          if studio.phase == "published" { OwlFeedback { label: "Опубликовано · откройте OMA Update"; tint: green } }
+        }
+      }
+      if view == "Журнал" {
+        OwlHeading { context: "СТУДИЯ / ДИАГНОСТИКА"; label: "Журнал операций" }
+        OwlLog { content: history ?? "История пока пуста" }
+        OwlHeading { context: "LOCAL BUILD"; label: "Вывод сборщика" }
+        OwlLog { content: buildLog ?? "Журнал пока пуст" }
+        Box { onTap: copy(buildLog ?? ""); OwlAction { label: "Копировать журнал"; role: "secondary" } }
+      }
+      if studio.message != null { Text { text: studio.message; color: studio.error == true ? red : busy ? accent : foreground; font: sans; maxLines: 8 } }
+      if busy { OwlFeedback { label: "Операция выполняется"; tint: accent } }
+      Spacer { height: 16 }
+    }
+  }
+  Column { fill: true; padding: owlUiSpaceMd; gap: owlUiSpaceSm
+    if wide {
+      Row { fill: true; gap: owlUiSpaceMd
+        Column { width: 172; fill: height; scroll: true; gap: owlUiSpaceXs
+          for name in nav { Row { fill: width; height: owlUiTouchMin; onTap: { view = name; confirm = "" }; OwlNavItem { label: name; active: view == name } } }
+        }
+        Column { weight: 1; fill: height; scroll: true; StudioContent {} }
+      }
+    } else {
+      Grid { columns: 3; gap: owlUiSpaceXs
+        for name in nav { Box { onTap: { view = name; confirm = "" }; OwlChoice { label: name; active: view == name } } }
+      }
+      Column { weight: 1; fill: width; scroll: true; StudioContent {} }
+    }
+  }
+}
+, text, re.M)
+    if len(codes) != 1 or len(names) != 1 or int(codes[0]) < 1:
+        raise RuntimeError("Не удалось определить версию Gradle.")
+    return names[0], int(codes[0])
+
+def published_build(rows):
+    builds = []
+    for row in rows:
+        if row["isDraft"] or row["isPrerelease"]:
+            continue
+        m = re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+-build([0-9]+)", row["tagName"])
+        if not m:
+            tag = row["tagName"]
+            if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
+                raise RuntimeError("Неизвестный формат стабильного релиза.")
+            sha = api("/commits/" + tag)["sha"]
+            if not re.fullmatch(r"[0-9a-f]{40}", sha):
+                raise RuntimeError("Некорректный коммит релиза.")
+            raw = api("/contents/app/build.gradle.kts?ref=" + sha)
+            _, code = source_version(base64.b64decode(raw["content"]).decode())
+            builds.append(code)
+        else:
+            builds.append(int(m[1]))
+    return max(builds, default=0)
+
+def inspect():
+    sha = api("/branches/main")["commit"]["sha"]
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise RuntimeError("Некорректный HEAD main.")
+    raw = api("/contents/app/build.gradle.kts?ref=" + sha)
+    version, code = source_version(base64.b64decode(raw["content"]).decode())
+    rows = gh("release", "list", "-R", REPO, "--limit", "100", "--json", "tagName,isDraft,isPrerelease")
+    if len(rows) >= 100:
+        raise RuntimeError("История релизов требует ручной проверки.")
+    latest = published_build(rows)
+    result = dict(sha=sha, version=version, code=code, latest=latest, tag=f"v{version}-build{code}")
+    if code <= latest:
+        return dict(result, phase="current", message="Этот Build уже выпущен или устарел.")
+    runs = api("/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=20")["workflow_runs"]
+    matching = [x for x in runs if x.get("head_sha") == sha and x.get("head_branch") == "main"
+                and x.get("event") == "push" and x.get("path") == ".github/workflows/ci.yml"
+                and x.get("head_repository", {}).get("full_name") == REPO
+                and x.get("repository", {}).get("full_name") == REPO]
+    if not matching or matching[0]["status"] != "completed" or matching[0]["conclusion"] != "success":
+        return dict(result, phase="waiting", message="Для текущего main ещё нет успешного CI.")
+    run = matching[0]["id"]
+    assets = api(f"/actions/runs/{run}/artifacts?per_page=100")["artifacts"]
+    choices = [a for a in assets if a["name"] == "oma-another-ci-apk" and not a["expired"]]
+    if len(choices) != 1:
+        return dict(result, phase="waiting", run=str(run), message="Нет единственного доступного артефакта APK.")
+    a = choices[0]
+    digest = a.get("digest") or ""
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest) or not 0 < a["size_in_bytes"] <= 512*1024*1024:
+        raise RuntimeError("Некорректные метаданные CI-артефакта.")
+    return dict(result, phase="available", run=str(run), artifact=str(a["id"]),
+                digest=digest[7:], size=a["size_in_bytes"],
+                message="CI пройден. APK готов к ручному выпуску.")
+
+import hashlib, json, os, re, subprocess, sys, tempfile, zipfile
+from pathlib import Path
+APP_ID = "dev.omalauncher.another"
+CERTIFICATE = "42d3ac1683f9eade8ecba1e4bc8137c4e39c8eab199b83803a5e4efb9ec6f1cf"
+LIBRARIES = ("libproot.so", "libproot-loader.so", "libtalloc.so", "libandroid-shmem.so", "libwlbridge.so", "libaap.so", "libfastpath.so")
+def validate_badging(text, version):
+    match = re.search(r"^package: name='([^']+)' versionCode='([0-9]+)'", text, re.M)
+    if not match or match.group(1) != APP_ID or int(match.group(2)) != version:
+        raise ValueError(f"APK must be {APP_ID}, versionCode {version}")
+
+
+def validate_certificate(text, expected):
+    # SDK 37 reports signing schemes separately (e.g. V3.0 Signer:).
+    # Keep older SDK and phone formats, and never accept a source stamp as an APK signer.
+    sdk_range = r" \(minSdkVersion=[0-9]+(?: \(dev release=true\))?, maxSdkVersion=[0-9]+\)"
+    label = (
+        r"(?:Signer #[0-9]+|Signer" + sdk_range
+        + r"|V(?:1|2|3(?:\.[01])?|4) Signer(?: #[0-9]+)?:(?:" + sdk_range + r")?)"
+    )
+    actual = set()
+    for line in text.splitlines():
+        if " certificate SHA-256 digest:" not in line:
+            continue
+        if line.startswith(("Source Stamp Signer certificate SHA-256 digest:",
+                            "Source Stamp Signer: certificate SHA-256 digest:")):
+            continue
+        match = re.fullmatch(label + r" certificate SHA-256 digest: ([0-9a-fA-F]{64})", line)
+        if not match:
+            raise ValueError("Unrecognized APK signer SHA-256 digest format")
+        actual.add(match.group(1).lower())
+    if not actual:
+        raise ValueError("No APK signer SHA256 found in apksigner output")
+    if actual != {expected.lower()}:
+        raise ValueError(f"APK signing certificate differs from the expected SHA256: expected {expected.lower()}, got {', '.join(sorted(actual))}")
+
+
+def validate_libraries(apk):
+    with zipfile.ZipFile(apk) as archive:
+        names = archive.namelist()
+        if len(names) != len(set(names)):
+            raise ValueError("Duplicate ZIP entries")
+        bad = archive.testzip()
+        if bad:
+            raise ValueError(f"Corrupt ZIP entry: {bad}")
+        for name in LIBRARIES:
+            path = "lib/arm64-v8a/" + name
+            with archive.open(path) as stream:
+                header = stream.read(20)
+            if len(header) < 20 or header[:6] != b"\x7fELF\x02\x01" or int.from_bytes(header[18:20], "little") != 183:
+                raise ValueError(f"Not an ARM64 ELF library: {path}")
+
+
+def make_metadata(path, version, code, tools):
+    if not path.is_file() or path.name != "OMA-Another-" + version + ".apk":
+        raise ValueError("Rename the signed APK to OMA-Another-" + version + ".apk")
+    badging = subprocess.check_output([str(tools / "aapt2"), "dump", "badging", str(path)], text=True, timeout=40)
+    validate_badging(badging, code)
+    match = re.search(r"^package:.*\bversionName='([^']*)'", badging, re.M)
+    if not match or match[1] != version:
+        raise ValueError("APK versionName differs from the selected release")
+    cert = subprocess.check_output([str(tools / "apksigner"), "verify", "--print-certs", str(path)], text=True, timeout=60)
+    validate_certificate(cert, CERTIFICATE)
+    validate_libraries(path)
+    with path.open("rb") as f:
+        digest = hashlib.file_digest(f, "sha256").hexdigest()
+    return dict(schema=1, applicationId=APP_ID, versionName=version, versionCode=code,
+                apk=path.name, size=path.stat().st_size, sha256=digest)
+
+# Studio operation worker. Never installs APKs or switches the working checkout.
+import fcntl, shutil, time, uuid
+from urllib.parse import quote
+CACHE = Path.home() / ".cache/oma-studio"
+CACHE.mkdir(parents=True, exist_ok=True, mode=0o700)
+OUTPUT = Path.home() / "APK" / "OMA-Studio"
+PROJECT = Path.home() / "dev.omalauncher-another"
+STATE = CACHE / "status.json"
+LOCK = CACHE / "operation.lock"
+COMMON = Path.home() / ".cache/oma-updater/maintenance.lock"
+os.umask(0o077)
+
+def read_state():
+    try:
+        value = json.loads(STATE.read_text())
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+def save(**fields):
+    state = dict(read_state(), **fields, updated=time.time())
+    with tempfile.NamedTemporaryFile(dir=CACHE, mode="w", delete=False) as f:
+        json.dump(state, f, ensure_ascii=False)
+        name = f.name
+    os.replace(name, STATE)
+    return state
+
+def status():
+    with LOCK.open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return read_state()
+        if read_state().get("busy"):
+            return save(busy=False, message="Операция прервана. Проверьте результаты.", error=True)
+        return read_state()
+
+def digest(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+def command(args, cwd=None, timeout=120, log=False, env=None):
+    if log:
+        with (CACHE / "build.log").open("a") as f:
+            p = subprocess.run(list(map(str,args)), cwd=cwd, stdout=f, stderr=subprocess.STDOUT,
+                               timeout=timeout, env=env, stdin=subprocess.DEVNULL)
+        if p.returncode:
+            raise RuntimeError("Команда завершилась ошибкой. Откройте журнал Studio.")
+        return ""
+    p = subprocess.run(list(map(str,args)), cwd=cwd, capture_output=True, text=True,
+                       timeout=timeout, env=env, stdin=subprocess.DEVNULL)
+    if p.returncode:
+        raise RuntimeError("Не выполнена команда " + Path(str(args[0])).name + ". Проверьте доступ и окружение.")
+    return p.stdout.strip()
+
+def git(*args):
+    return command(["git", "--no-pager", *args], cwd=PROJECT, env={**os.environ, "GIT_TERMINAL_PROMPT":"0"})
+
+def resolve_ref(ref, short):
+    refs = git("for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes/origin").splitlines()
+    if ref not in refs or ref == "origin/HEAD":
+        raise RuntimeError("Выберите локальную ветку или ветку origin.")
+    sha = git("rev-parse", "--verify", ref + "^{commit}")
+    if not re.fullmatch(r"[0-9a-f]{40}", sha) or not re.fullmatch(r"[0-9a-f]{7,40}", short) or not sha.startswith(short):
+        raise RuntimeError("Ветка изменилась. Обновите сведения и повторите.")
+    version, code = source_version(git("show", sha + ":app/build.gradle.kts"))
+    return dict(sha=sha, version=version, code=code, ref=ref, kind="test")
+
+def select_ci(candidate):
+    sha = candidate["sha"]
+    runs = api("/actions/workflows/ci.yml/runs?head_sha=" + sha + "&per_page=50")["workflow_runs"]
+    matching = [x for x in runs if x.get("head_sha")==sha and x.get("event") in ("push","pull_request")
+                and x.get("path")==".github/workflows/ci.yml"
+                and x.get("head_repository",{}).get("full_name")==REPO
+                and x.get("repository",{}).get("full_name")==REPO]
+    if not matching or matching[0].get("status")!="completed" or matching[0].get("conclusion")!="success":
+        raise RuntimeError("Нет успешного CI для точного коммита выбранной ветки.")
+    run = matching[0]["id"]
+    assets = api(f"/actions/runs/{run}/artifacts?per_page=100")["artifacts"]
+    choices = [a for a in assets if a.get("name")=="oma-another-ci-apk" and not a.get("expired")]
+    if len(choices)!=1:
+        raise RuntimeError("Нет единственного доступного артефакта CI.")
+    a=choices[0]
+    value=a.get("digest") or ""
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}",value) or not 0 < a["size_in_bytes"] <= 512*1024*1024:
+        raise RuntimeError("Некорректные метаданные артефакта.")
+    return dict(candidate,run=str(run),artifact=str(a["id"]),digest=value[7:],size=a["size_in_bytes"],source="ci")
+
+def sdk_tools():
+    return Path(os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or str(Path.home()/"android-sdk"))/"build-tools/37.0.0"
+
+def verify_raw(path, candidate):
+    tools=sdk_tools()
+    badging=command([tools/"aapt2","dump","badging",path],timeout=60)
+    validate_badging(badging,candidate["code"])
+    match=re.search(r"^package:.*\bversionName='([^']*)'",badging,re.M)
+    if not match or match[1]!=candidate["version"]:
+        raise RuntimeError("Версия APK не соответствует исходникам.")
+    command([tools/"apksigner","verify",path],timeout=60)
+    validate_libraries(path)
+
+def new_folder(candidate):
+    folder=OUTPUT/(candidate["kind"]+"-"+candidate["sha"][:12]+"-"+uuid.uuid4().hex[:8])
+    folder.mkdir(parents=True,exist_ok=False)
+    return folder
+
+def fetch_apk(candidate):
+    folder=new_folder(candidate)
+    raw=folder/"app-foss-debug.apk"
+    archive=folder/"ci.zip"
+    save(message="Получаем артефакт CI",folder=str(folder))
+    with archive.open("wb") as out:
+        p=subprocess.run(["gh","api",API+"/actions/artifacts/"+candidate["artifact"]+"/zip"],
+                         stdout=out,stderr=subprocess.DEVNULL,timeout=900,stdin=subprocess.DEVNULL)
+    if p.returncode or archive.stat().st_size!=candidate["size"] or digest(archive)!=candidate["digest"]:
+        raise RuntimeError("Архив CI не совпадает с размером или SHA-256 GitHub.")
+    with zipfile.ZipFile(archive) as z:
+        entries=z.infolist()
+        if len(entries)!=1 or entries[0].filename!="app-foss-debug.apk" or not 0<entries[0].file_size<=512*1024*1024:
+            raise RuntimeError("Неожиданный состав артефакта CI.")
+        with z.open(entries[0]) as inp, raw.open("xb") as out:
+            shutil.copyfileobj(inp,out)
+    verify_raw(raw,candidate)
+    return dict(candidate,folder=str(folder),raw=str(raw),raw_sha=digest(raw))
+
+def local_build(candidate):
+    folder=new_folder(candidate)
+    work=folder/"source"
+    save(message="Готовим отдельный Git worktree",folder=str(folder))
+    git("worktree","add","--detach",str(work),candidate["sha"])
+    env={**os.environ,"GIT_TERMINAL_PROMPT":"0","HOST":"0"}
+    if (PROJECT/"local.properties").is_file():
+        shutil.copy2(PROJECT/"local.properties",work/"local.properties")
+    save(message="Готовим нативные библиотеки",worktree=str(work))
+    command(["bash","scripts/fetch-proot.sh"],cwd=work,timeout=1800,log=True,env=env)
+    if (work/"scripts/fetch-ghostty-vt.sh").is_file():
+        command(["bash","scripts/fetch-ghostty-vt.sh"],cwd=work,timeout=3600,log=True,env=env)
+    # Use a disposable build key, not the owner's distribution key.
+    key=folder/"temporary-build.p12"
+    command(["keytool","-genkeypair","-keystore",key,"-storetype","PKCS12","-storepass","android",
+             "-keypass","android","-alias","androiddebugkey","-keyalg","RSA","-keysize","2048",
+             "-validity","30","-dname","CN=OMA Studio temporary build"],timeout=120)
+    save(message="Собираем APK. Тесты и lint не выполняются.")
+    command(["bash","build-local.sh",":app:assembleFossDebug","-Poma.ciDebugKeystore="+str(key)],
+            cwd=work,timeout=7200,log=True,env=env)
+    raw=folder/"app-foss-debug.apk"
+    shutil.copy2(work/"app/build/outputs/apk/foss/debug/app-foss-debug.apk",raw)
+    verify_raw(raw,candidate)
+    key.unlink(missing_ok=True)
+    return dict(candidate,folder=str(folder),raw=str(raw),raw_sha=digest(raw),source="local")
+
+def exact_release(candidate):
+    live=inspect()
+    if live.get("phase")!="available" or any(live.get(k)!=candidate.get(k) for k in ("sha","version","code","artifact","digest")):
+        raise RuntimeError("main или CI изменились. Заново проверьте выпуск.")
+    return live
+
+def check_tag(candidate):
+    tag=candidate["tag"]
+    refs=api("/git/matching-refs/tags/"+quote(tag,safe=""))
+    exact=[x for x in refs if x.get("ref")=="refs/tags/"+tag]
+    if exact and (len(exact)!=1 or exact[0].get("object",{}).get("type")!="commit"
+                  or exact[0]["object"].get("sha")!=candidate["sha"]):
+        raise RuntimeError("Тег уже указывает на другой объект.")
+
+def signed(candidate):
+    path=Path(candidate["folder"])/("OMA-Another-"+candidate["version"]+".apk")
+    data=make_metadata(path,candidate["version"],candidate["code"],sdk_tools())
+    if candidate.get("signed_sha") and candidate["signed_sha"]!=data["sha256"]:
+        raise RuntimeError("Подписанный APK изменился.")
+    return path,data
+
+def write_metadata(path,data):
+    with tempfile.NamedTemporaryFile(dir=path.parent,mode="w",delete=False) as f:
+        json.dump(data,f,indent=2)
+        f.write("\n")
+        name=f.name
+    os.replace(name,path.parent/"release.json")
+
+def sign(candidate):
+    if candidate.get("kind")=="release":
+        exact_release(candidate)
+    raw=Path(candidate["raw"])
+    if digest(raw)!=candidate["raw_sha"]:
+        raise RuntimeError("Исходный APK изменился.")
+    verify_raw(raw,candidate)
+    output=raw.parent/("OMA-Another-"+candidate["version"]+".apk")
+    partial=raw.parent/"signing.part.apk"
+    partial.unlink(missing_ok=True)
+    # Only the interactive terminal sees the password; never pass it as argv or log it.
+    p=subprocess.run([str(sdk_tools()/"apksigner"),"sign","--ks",str(Path.home()/".android/debug.keystore"),
+                      "--ks-key-alias","androiddebugkey","--out",str(partial),str(raw)],timeout=600)
+    if p.returncode:
+        raise RuntimeError("Подпись отменена или не выполнена.")
+    os.replace(partial,output)
+    data=make_metadata(output,candidate["version"],candidate["code"],sdk_tools())
+    write_metadata(output,data)
+    return dict(candidate,signed=str(output),signed_sha=data["sha256"],tested_sha=None,draft_id=None)
+
+def release_row(candidate):
+    rows=api("/releases?per_page=100")
+    matches=[x for x in rows if x.get("tag_name")==candidate["tag"]]
+    if len(matches)!=1:
+        raise RuntimeError("Не найден единственный черновик релиза.")
+    return matches[0]
+
+def verify_draft(candidate):
+    path,data=signed(candidate)
+    metadata=path.parent/"release.json"
+    if json.loads(metadata.read_text())!=data:
+        raise RuntimeError("release.json не соответствует APK.")
+    row=release_row(candidate)
+    if not row.get("draft") or row.get("prerelease") or row.get("target_commitish")!=candidate["sha"]:
+        raise RuntimeError("Черновик не соответствует выбранному коммиту.")
+    if candidate.get("draft_id") and str(row.get("id"))!=candidate["draft_id"]:
+        raise RuntimeError("Черновик изменился.")
+    expected={path.name:(path.stat().st_size,"sha256:"+digest(path)),
+              metadata.name:(metadata.stat().st_size,"sha256:"+digest(metadata))}
+    actual={x["name"]:(x["size"],x.get("digest")) for x in row.get("assets",[])}
+    if len(row.get("assets",[]))!=2 or actual!=expected:
+        raise RuntimeError("Размер или SHA-256 загруженных файлов не совпадает.")
+    return row
+
+def perform(action,args):
+    old=read_state()
+    candidate=old.get("candidate") or {}
+    if action=="check":
+        live=inspect()
+        save(candidate=dict(live,kind="release",source="ci"),message=live["message"],phase="checked")
+        return
+    if action in ("ci","local"):
+        candidate=resolve_ref(*args)
+        if action=="ci":
+            candidate=select_ci(candidate)
+        save(candidate={},phase="preparing",message="Подготовка тестовой сборки")
+        result=fetch_apk(candidate) if action=="ci" else local_build(candidate)
+        save(candidate=result,phase="raw",message="Тестовый APK подготовлен. Не устанавливается на текущий телефон.")
+        return
+    if candidate.get("kind") not in ("release","test"):
+        raise RuntimeError("Сначала выберите сборку.")
+    if action=="download":
+        if candidate.get("kind")!="release":
+            raise RuntimeError("Это не выпуск.")
+        exact_release(candidate)
+        result=fetch_apk(candidate)
+        save(candidate=result,phase="raw",message="Артефакт CI проверен. Подпишите локально.")
+    elif action=="sign":
+        if not candidate.get("raw"):
+            raise RuntimeError("Сначала подготовьте APK.")
+        result=sign(candidate)
+        save(candidate=result,phase="signed",message="Подпись проверена, release.json готов.")
+    elif action=="tested":
+        path,data=signed(candidate)
+        save(candidate=dict(candidate,tested_sha=data["sha256"]),phase="tested",
+             message="Ручная приёмка именно этого APK отмечена.")
+    elif action in ("draft","publish"):
+        if candidate.get("kind")!="release":
+            raise RuntimeError("Тестовые сборки нельзя публиковать.")
+        exact_release(candidate)
+        check_tag(candidate)
+        path,data=signed(candidate)
+        if candidate.get("tested_sha")!=data["sha256"]:
+            raise RuntimeError("Сначала подтвердите проверку подписанного APK на отдельном устройстве.")
+        if action=="draft":
+            if json.loads((path.parent/"release.json").read_text())!=data:
+                raise RuntimeError("release.json изменился.")
+            notes=args[0].strip()
+            if not notes or len(notes)>4000:
+                raise RuntimeError("Введите описание изменений (до 4000 символов).")
+            command(["gh","release","create",candidate["tag"],path,path.parent/"release.json","-R",REPO,
+                     "--draft","--target",candidate["sha"],"--title","OMA Another "+candidate["version"]+" — Build "+str(candidate["code"]),
+                     "--notes",notes],timeout=900)
+            row=verify_draft(candidate)
+            save(candidate=dict(candidate,draft_id=str(row["id"])),phase="draft",message="Черновик создан, оба файла сверены. Публикация отдельно.")
+        else:
+            if not candidate.get("draft_id"):
+                raise RuntimeError("Сначала подготовьте и проверьте черновик.")
+            verify_draft(candidate)
+            # No automatic publication; only the explicit second user action reaches here.
+            command(["gh","release","edit",candidate["tag"],"-R",REPO,"--draft=false","--latest"],timeout=120)
+            row=release_row(candidate)
+            if row.get("draft") or row.get("prerelease") or str(row.get("id"))!=candidate["draft_id"]:
+                raise RuntimeError("Статус публикации не подтверждён. Проверьте GitHub.")
+            save(phase="published",message="GitHub подтвердил публикацию. Обновление через OMA Update.")
+    else:
+        raise RuntimeError("Неизвестная операция.")
+
+def worker(action,args):
+    with LOCK.open("a") as lock:
+        try:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        COMMON.parent.mkdir(parents=True,exist_ok=True)
+        with COMMON.open("a") as common:
+            try:
+                fcntl.flock(common,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            except BlockingIOError:
+                save(busy=False,error=True,message="Другая операция OMA уже выполняется.")
+                return
+            save(busy=True,error=False,message="Операция: "+action)
+            try:
+                perform(action,args)
+                save(busy=False,error=False)
+            except Exception as exc:
+                save(busy=False,error=True,message=str(exc)[:800] if type(exc) is RuntimeError else "Операция не завершена. Проверьте журнал, SDK и сеть.")
+            finally:
+                state=read_state()
+                with (CACHE/"history.jsonl").open("a") as log:
+                    log.write(json.dumps(dict(at=int(time.time()),action=action,phase=state.get("phase"),error=state.get("error"),
+                        sha=(state.get("candidate") or {}).get("sha"),message=state.get("message")),ensure_ascii=False)+"\n")
+
+if __name__=="__main__":
+    action=sys.argv[1]
+    if action=="status":
+        print(json.dumps(status(),ensure_ascii=False))
+    elif action=="sign":
+        worker(action,sys.argv[2:])
+        print(read_state().get("message",""))
+    else:
+        worker(action,sys.argv[2:])
+"""
+  let studioLauncher = """
+import subprocess,sys
+subprocess.Popen([sys.executable,"-c",sys.argv[1],*sys.argv[2:]],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
+print("ok")
+"""
+  let repoHelper = """
+#!/usr/bin/env python3
+# Read-only repository dashboard. Fetch updates refs, never checks out or merges.
+import argparse
+import hashlib
+import tempfile
+import fcntl
+import json
+import os
+from pathlib import Path
+import subprocess
+import time
+
+REPO = Path.home() / "dev.omalauncher-another"
+CACHE = Path.home() / ".cache/oma-updater"
+CACHE.mkdir(parents=True, exist_ok=True)
+SYNC = CACHE / 'repository-sync.json'
+DEADLINE = None
+os.umask(0o077)
+
+def git(*args):
+    timeout = 20 if DEADLINE is None else min(20, DEADLINE - time.monotonic())
+    if timeout <= 0:
+        raise RuntimeError("Лимит времени чтения Git")
+    p = subprocess.run(['git', '--no-pager', *args], cwd=REPO, text=True,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
+    if p.returncode:
+        raise RuntimeError(p.stderr.strip()[-1200:] or 'Ошибка Git')
+    return p.stdout.strip()
+
+def sync_state():
+    try:
+        return json.loads(SYNC.read_text())
+    except (OSError, ValueError):
+        return {}
+
+def fetch():
+    with (CACHE / 'repository-fetch.lock').open('w') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        state = sync_state()
+        errors = []
+        for remote in ('origin', 'upstream'):
+            try:
+                p = subprocess.run(['git', 'fetch', '--no-tags', remote], cwd=REPO,
+                                   text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                   timeout=120, env={**os.environ, 'GIT_TERMINAL_PROMPT': '0'})
+                if p.returncode:
+                    raise RuntimeError(p.stderr.strip()[-900:])
+                state[remote] = int(time.time())
+            except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
+                errors.append(f'{remote}: {exc}')
+        state.update(error='\n'.join(errors), attempted=int(time.time()))
+        tmp = SYNC.with_suffix('.tmp')
+        tmp.write_text(json.dumps(state))
+        tmp.replace(SYNC)
+
+def commits(revision):
+    rows = git('log', '-n', '30', '--format=%h%x09%cs%x09%s', revision)
+    return [dict(zip(('hash', 'date', 'subject'), row.split('\t', 2))) for row in rows.splitlines()]
+
+def counts(base, ref):
+    behind, ahead = map(int, git('rev-list', '--left-right', '--count', f'{base}...{ref}').split())
+    return dict(ahead=ahead, behind=behind)
+
+def dashboard(ref):
+    branches = git('for-each-ref', '--format=%(refname:short)%09%(objectname:short)%09%(committerdate:short)%09%(symref)%09%(subject)', 'refs/heads', 'refs/remotes/origin', 'refs/remotes/upstream').splitlines()
+    refs = []
+    for row in branches:
+        name, sha, date, symref, subject = row.split('\t', 4)
+        if not symref:
+            refs.append((name, sha, date, subject))
+    allowed = {row[0] for row in refs}
+    if ref not in allowed:
+        raise RuntimeError('Ветка не найдена. Выберите существующую ветку.')
+    base = 'upstream/main'
+    result = dict(ref=ref, sync=sync_state(), head=git('branch', '--show-current'),
+                  dirty=git('status', '--porcelain'), hash=git('rev-parse', '--short', ref),
+                  upstream=git('rev-parse', '--short', base), fork=git('rev-parse', '--short', 'origin/main'),
+                  fork_url='https://github.com/Xonars/dev.omalauncher-another', branches=[])
+    result.update(counts(base, ref))
+    result['published'] = counts('origin/main', 'HEAD')
+    result['own'] = commits(f'{base}..{ref}')
+    result['incoming'] = commits(f'{ref}..{base}')
+    result['recent'] = commits(ref)
+    result['summary'] = git('diff', '--shortstat', base, ref)
+    result['files'] = []
+    for row in git('diff', '--numstat', base, ref).splitlines()[:60]:
+        added, removed, path = row.split('\t', 2)
+        result['files'].append(dict(path=path, added=added, removed=removed))
+    result['patches'] = sum(row.startswith('+') for row in git('cherry', base, ref).splitlines())
+    # Core snapshot first. Branch divergence is optional and bounded; deduplicate identical commits.
+    by_sha = {}
+    for name, sha, date, subject in refs[:60]:
+        row = dict(name=name, hash=sha, date=date, subject=subject)
+        try:
+            if sha not in by_sha:
+                by_sha[sha] = counts(base, name)
+            row.update(by_sha[sha])
+        except (RuntimeError, subprocess.TimeoutExpired):
+            row.update(ahead=None, behind=None)
+        result['branches'].append(row)
+    result['error'] = ''
+    return result
+
+def read_snapshot(path):
+    try:
+        value = json.loads(path.read_text())
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+def write_snapshot(path, data):
+    with tempfile.NamedTemporaryFile(dir=CACHE, mode="w", delete=False) as f:
+        json.dump(data, f, ensure_ascii=False)
+    os.replace(f.name, path)
+
+def cached_dashboard(ref):
+    global DEADLINE
+    key = hashlib.sha256(ref.encode()).hexdigest()
+    path = CACHE / ("repo-snapshot-" + key + ".json")
+    with (CACHE / ("repo-snapshot-" + key + ".lock")).open("w") as lock:
+        old = read_snapshot(path)
+        snapshot = old.get("data") or {}
+        def response(warning="", refreshing=False):
+            if snapshot.get("ref") == ref:
+                return dict(snapshot, sync=sync_state(), stale=bool(warning or refreshing),
+                            refresh_error=warning, refreshing=refreshing,
+                            snapshot_at=old.get("success", 0))
+            return dict(ref=ref, error=warning or "Читаем репозиторий…", sync=sync_state(), refreshing=refreshing)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return response(refreshing=True)
+        old = read_snapshot(path)
+        snapshot = old.get("data") or {}
+        now = int(time.time())
+        sync = sync_state()
+        fetched = max(sync.get("origin", 0), sync.get("upstream", 0), sync.get("attempted", 0))
+        attempted = old.get("attempted", 0)
+        if now - attempted < (60 if old.get("warning") else 300) and fetched <= attempted:
+            return response(old.get("warning", ""))
+        DEADLINE = time.monotonic() + 30
+        try:
+            data = dashboard(ref)
+            old = dict(data=data, success=int(time.time()), attempted=now, warning="")
+        except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as exc:
+            old.update(attempted=now, warning=str(exc)[:500] or "Ошибка чтения Git")
+        finally:
+            DEADLINE = None
+        try:
+            write_snapshot(path, old)
+        except OSError:
+            pass
+        snapshot = old.get("data") or {}
+        return response(old.get("warning", ""))
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--ref', default='origin/main')
+    parser.add_argument('--fetch', action='store_true')
+    args = parser.parse_args()
+    try:
+        if args.fetch:
+            fetch()
+            print(json.dumps(sync_state(), ensure_ascii=False))
+        else:
+            print(json.dumps(cached_dashboard(args.ref), ensure_ascii=False))
+    except Exception as exc:
+        print(json.dumps(dict(error=str(exc), sync=sync_state()), ensure_ascii=False))
+
+if __name__ == '__main__':
+    main()
+"""
+  source phone = cmd("omalauncher version") every 10s json
+  source studio = cmd("python -c ${sh(studioHelper)} status") every 3s json
+  source now = clock every 1s
+  source repo = cmd("python -c ${sh(repoHelper)} --ref ${sh(selectedRef)}") every 30s json timeout 60s
+  source history = cmd("tail -n 12 /root/.cache/oma-studio/history.jsonl 2>/dev/null") every 10s
+  source buildLog = cmd("tail -c 5000 /root/.cache/oma-studio/build.log 2>/dev/null") every 5s
+  state view = "Обзор"
+  state selectedRef = "origin/main"
+  state request = ""
+  state requestedAt = 0
+  state output = ""
+  state syncOutput = ""
+  state notes = ""
+  state confirm = ""
+  let nav = ["Обзор", "Разработка", "Сборки", "Upstream", "Релизы", "Журнал"]
+  let wide = (screenWidth ?? 360) >= owlUiBreakpointMedium
+  let busy = studio.busy == true || request != ""
+  let candidate = studio.candidate
+  let testCandidate = candidate.kind == "test"
+  let releaseCandidate = candidate.kind == "release"
+  let ready = candidate.raw != null
+  let signed = candidate.signed_sha != null
+  let accepted = signed && candidate.tested_sha == candidate.signed_sha
+  let repoOk = repo != null && repo.ref == selectedRef && repo.error == "" && repo.stale != true
+  let canBuild = repoOk && !startsWith(selectedRef, "upstream/") && !busy
+  let baseCommand = "python -c " + sh(studioLauncher) + " " + sh(studioHelper)
+  when request != "" && (now - requestedAt >= 5 || (studio.updated ?? 0) >= requestedAt + 1) { request = "" }
+  on output { if value != "" && value != "ok" { request = ""; notify("OMA Studio", value) } }
+  // @components
+  component CandidateDetails() {
+    if candidate.sha != null {
+      OwlDetail { label: "Коммит"; valueText: candidate.sha }
+      OwlDetail { label: "Версия"; valueText: candidate.version + " / " + str(candidate.code) }
+      if candidate.run != null {
+        Box { onTap: url("https://github.com/Xonars/dev.omalauncher-another/actions/runs/" + candidate.run); OwlAction { label: "Открыть CI"; role: "secondary" } }
+      }
+      if candidate.source == "local" { Text { text: "Локальная сборка: тесты и lint не запускались. Не является релизным артефактом."; color: yellow; font: sans } }
+      if candidate.source == "ci" && candidate.artifact != null { Text { text: "Артефакт успешного CI · проверяется SHA-256"; color: green; font: sans } }
+      if ready {
+        Text { text: candidate.folder; style: small; color: muted }
+        if !signed && !busy {
+          Text { text: "Подпись выполняется в локальном терминале с вводом пароля. Команда готова; копировать её не нужно."; font: sans; color: muted }
+          Box { onTap: terminal("python -c " + sh(studioHelper) + " sign", "OMA Studio · подпись"); OwlAction { label: "Подписать APK"; role: "primary" } }
+        }
+      }
+      if signed {
+        OwlFeedback { label: "Подпись и APK проверены"; tint: green }
+        Text { text: candidate.signed; style: small }
+        Box { onTap: copy(candidate.signed); OwlAction { label: "Копировать путь APK"; role: "secondary" } }
+        Text { text: "Передайте APK на отдельный тестовый телефон. Studio не заменяет лаунчер на этом устройстве."; font: sans; color: muted }
+      }
+    }
+  }
+  component StudioContent() {
+    Column { fill: width; gap: owlUiSpaceMd
+      if view == "Обзор" {
+        OwlHeading { context: "ПРОЕКТ / ОБЗОР"; label: "OMA Studio" }
+        Text { text: "DEVELOPMENT & RELEASE CENTER / 1.0"; style: small; color: muted }
+        OwlMetric { label: "УСТАНОВЛЕННЫЙ BUILD"; valueText: str(phone.versionCode ?? "—"); tint: foreground }
+        OwlDetail { label: "Ветка"; valueText: repo.head ?? "—" }
+        OwlDetail { label: "origin/main"; valueText: repo.fork ?? "—" }
+        if repoOk && repo.dirty != "" { OwlFeedback { label: "Есть локальные изменения"; tint: yellow } }
+        Box { onTap: view = "Разработка"; OwlAction { label: "Выбрать ветку"; role: "primary" } }
+        Box { onTap: view = "Релизы"; OwlAction { label: "Подготовить выпуск"; role: "secondary" } }
+        Text { text: "Рабочая версия остаётся на основном телефоне. Тестовые APK предназначены для отдельного устройства. Обновления получает OMA Update."; font: sans; color: muted }
+      }
+      if view == "Разработка" {
+        OwlHeading { context: "GIT / РАЗРАБОТКА"; label: "Ветки и коммиты" }
+        OwlDetail { label: "Выбрано"; valueText: selectedRef }
+        if repoOk {
+          OwlDetail { label: "Коммит"; valueText: repo.hash }
+          if repo.dirty != "" { Text { text: "Незакоммиченные изменения не входят в сборку."; color: yellow; font: sans } }
+          for branch in repo.branches ?? [] {
+            if !startsWith(branch.name, "upstream/") {
+              Column { gap: 4; padding: 6; background: branch.name == selectedRef ? surface : background; onTap: { selectedRef = branch.name; confirm = "" }
+                Text { text: branch.name; color: branch.name == selectedRef ? accent : foreground; bold: true }
+                Text { text: branch.hash + " · " + branch.subject; style: small; maxLines: 2 }
+              }
+            }
+          }
+          OwlRule {}
+          for commit in repo.recent ?? [] {
+            Text { text: commit.hash + " · " + commit.subject; style: small; maxLines: 3 }
+          }
+        } else { Text { text: repo.error ?? "Получаем сведения Git…"; color: muted } }
+        if !busy {
+          Box { onTap: syncOutput = run("python -c ${sh(repoHelper)} --fetch"); OwlAction { label: "Получить ветки GitHub"; role: "secondary" } }
+        }
+        Box { onTap: url("https://github.com/Xonars/dev.omalauncher-another/pulls"); OwlAction { label: "Pull Requests"; role: "secondary" } }
+        if canBuild { Box { onTap: view = "Сборки"; OwlAction { label: "Перейти к сборке"; role: "primary" } } }
+      }
+      if view == "Сборки" {
+        OwlHeading { context: "РАЗРАБОТКА / СБОРКИ"; label: "Тестовая сборка" }
+        OwlDetail { label: "Ветка"; valueText: selectedRef }
+        if repoOk { OwlDetail { label: "Коммит"; valueText: repo.hash } }
+        Text { text: "Сборка фиксируется по коммиту. Рабочая копия не переключается. Установка на этот телефон отсутствует."; font: sans; color: muted }
+        if canBuild {
+          if confirm == "" {
+            Box { onTap: confirm = "ci"; OwlAction { label: "Получить APK из CI"; role: "primary" } }
+            Box { onTap: confirm = "local"; OwlAction { label: "Собрать локально"; role: "secondary" } }
+          } else if confirm == "ci" || confirm == "local" {
+            OwlDialogHeading { label: "Подготовить тестовый APK?"; description: confirm == "local" ? "Будут выполнены скрипты выбранной доверенной ветки в отдельном worktree. Linux не изолирует их от локальных файлов. Тесты и lint остаются в CI." : "Будет загружен артефакт успешного CI для выбранного коммита." }
+            Grid { columns: 2; gap: owlUiSpaceSm
+              Box { onTap: confirm = ""; OwlAction { label: "Отмена"; role: "secondary" } }
+              Box { onTap: { request = confirm; requestedAt = now; output = run(baseCommand + " " + sh(confirm) + " " + sh(selectedRef) + " " + sh(repo.hash)); confirm = "" }; OwlAction { label: "Начать"; role: "primary" } }
+            }
+          }
+        }
+        if testCandidate { CandidateDetails {} }
+      }
+      if view == "Upstream" {
+        OwlHeading { context: "GIT / UPSTREAM"; label: "Синхронизация" }
+        OwlDetail { label: "Форк"; valueText: repo.fork ?? "—" }
+        OwlDetail { label: "Upstream"; valueText: repo.upstream ?? "—" }
+        if repoOk {
+          OwlDetail { label: "Своих коммитов"; valueText: str(repo.ahead) }
+          OwlDetail { label: "Не включено"; valueText: str(repo.behind) }
+          for commit in repo.incoming ?? [] { Text { text: commit.hash + " · " + commit.subject; style: small; maxLines: 3 } }
+        }
+        if !busy {
+          Box { onTap: syncOutput = run("python -c ${sh(repoHelper)} --fetch"); OwlAction { label: "Обновить сведения"; role: "secondary" } }
+          Box { onTap: ask("Проверь репозиторий /root/dev.omalauncher-another, рабочие копии и upstream/main. Подготовь план синхронизации без изменения файлов, merge, push или сборки. Сохрани функции Another.", "codex"); OwlAction { label: "Диагностика Codex"; role: "secondary" } }
+        }
+        Box { onTap: url("https://github.com/SimonSchubert/omalauncher"); OwlAction { label: "Открыть upstream"; role: "secondary" } }
+      }
+      if view == "Релизы" {
+        OwlHeading { context: "СОПРОВОЖДЕНИЕ / РЕЛИЗ"; label: "Стабильный выпуск" }
+        Text { text: "Только точный main и успешный push CI. Тестовые и локальные сборки не публикуются."; font: sans; color: muted }
+        if !busy { Box { onTap: { request = "check"; requestedAt = now; output = run(baseCommand + " check") }; OwlAction { label: "Проверить main"; role: "secondary" } } }
+        if releaseCandidate {
+          if candidate.latest != null { OwlDetail { label: "Опубликован Build"; valueText: str(candidate.latest) } }
+          if candidate.tag != null { OwlDetail { label: "Тег"; valueText: candidate.tag } }
+          CandidateDetails {}
+          if candidate.phase == "available" && !ready && !busy {
+            Box { onTap: { request = "download"; requestedAt = now; output = run(baseCommand + " download") }; OwlAction { label: "Скачать артефакт"; role: "primary" } }
+          }
+          if signed && !accepted && !busy {
+            OwlDialogHeading { label: "Проверка на тестовом устройстве"; description: "Установите именно этот подписанный APK на отдельном телефоне, проверьте запуск и функции. Подтверждение ручное." }
+            if confirm != "tested" {
+              Box { onTap: confirm = "tested"; OwlAction { label: "Подтвердить проверку…"; role: "secondary" } }
+            } else {
+              Grid { columns: 2; gap: owlUiSpaceSm
+                Box { onTap: confirm = ""; OwlAction { label: "Отмена"; role: "secondary" } }
+                Box { onTap: { request = "tested"; requestedAt = now; output = run(baseCommand + " tested"); confirm = "" }; OwlAction { label: "APK проверен"; role: "primary" } }
+              }
+            }
+          }
+          if accepted { OwlFeedback { label: "Ручная приёмка отмечена"; tint: green } }
+          if accepted && candidate.draft_id == null && !busy {
+            Text { text: "Описание изменений"; bold: true }
+            Input { value: notes; placeholder: "Что нового в версии"; onChange: notes = value }
+            if trim(notes) != "" {
+              Box { onTap: { request = "draft"; requestedAt = now; output = run(baseCommand + " draft " + sh(notes)) }; OwlAction { label: "Создать черновик GitHub"; role: "primary" } }
+            }
+          }
+          if candidate.draft_id != null && studio.phase != "published" && !busy {
+            Box { onTap: url("https://github.com/Xonars/dev.omalauncher-another/releases"); OwlAction { label: "Просмотреть черновик"; role: "secondary" } }
+            if confirm != "publish" {
+              Box { onTap: confirm = "publish"; OwlAction { label: "Опубликовать…"; role: "primary" } }
+            } else {
+              OwlDialogHeading { label: "Выпустить стабильное обновление?"; description: "APK и release.json будут повторно сверены с черновиком. Обновление станет доступно пользователям." }
+              Grid { columns: 2; gap: owlUiSpaceSm
+                Box { onTap: confirm = ""; OwlAction { label: "Отмена"; role: "secondary" } }
+                Box { onTap: { request = "publish"; requestedAt = now; output = run(baseCommand + " publish"); confirm = "" }; OwlAction { label: "Выпустить"; role: "danger" } }
+              }
+            }
+          }
+          if studio.phase == "published" { OwlFeedback { label: "Опубликовано · откройте OMA Update"; tint: green } }
+        }
+      }
+      if view == "Журнал" {
+        OwlHeading { context: "СТУДИЯ / ДИАГНОСТИКА"; label: "Журнал операций" }
+        OwlLog { content: history ?? "История пока пуста" }
+        OwlHeading { context: "LOCAL BUILD"; label: "Вывод сборщика" }
+        OwlLog { content: buildLog ?? "Журнал пока пуст" }
+        Box { onTap: copy(buildLog ?? ""); OwlAction { label: "Копировать журнал"; role: "secondary" } }
+      }
+      if studio.message != null { Text { text: studio.message; color: studio.error == true ? red : busy ? accent : foreground; font: sans; maxLines: 8 } }
+      if busy { OwlFeedback { label: "Операция выполняется"; tint: accent } }
+      Spacer { height: 16 }
+    }
+  }
+  Column { fill: true; padding: owlUiSpaceMd; gap: owlUiSpaceSm
+    if wide {
+      Row { fill: true; gap: owlUiSpaceMd
+        Column { width: 172; fill: height; scroll: true; gap: owlUiSpaceXs
+          for name in nav { Row { fill: width; height: owlUiTouchMin; onTap: { view = name; confirm = "" }; OwlNavItem { label: name; active: view == name } } }
+        }
+        Column { weight: 1; fill: height; scroll: true; StudioContent {} }
+      }
+    } else {
+      Grid { columns: 3; gap: owlUiSpaceXs
+        for name in nav { Box { onTap: { view = name; confirm = "" }; OwlChoice { label: name; active: view == name } } }
+      }
+      Column { weight: 1; fill: width; scroll: true; StudioContent {} }
+    }
+  }
+}
