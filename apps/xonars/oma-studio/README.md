@@ -18,3 +18,7 @@ Rebuild: python3 tools/repack-oma-studio.py. Check: python3 tools/repack-oma-stu
 - Mobile bottom navigation, desktop sidebar, overview, active and merged branches (Git ancestry; squash merges can remain active), prefix search and read-only CI preview for exact SHA.
 - Upstream comparison always uses origin/main. Categories inferred from commit messages. Commit links open GitHub.
 - Candidate-based build and release steps, history with timestamps and durations for new operations. Previous safety checks remain. Transfer and cleanup are manual.
+
+## 1.1.1 — Build Environment Fix
+
+Local build subprocesses include Arch Perl paths and a private SHA-256-only GNU sha256sum compatibility wrapper if shasum is missing. Preflight verifies actual good/bad digest handling, required host tools, JDK/SDK/NDK and minimum disk space. Native source scripts and digest pins are untouched. Failed attempts are distinguished from the previous valid APK; logs report the failing stage and exit code. No changes to signing or release policy.
