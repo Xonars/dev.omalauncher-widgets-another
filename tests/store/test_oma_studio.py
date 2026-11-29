@@ -35,6 +35,47 @@ class StudioTest(unittest.TestCase):
         self.assertIn("showMerged",source)
         self.assertIn("HistoryRows",source)
 
+    def test_build_environment_recovers_arch_perl_path(self):
+        ns=load()
+        with tempfile.TemporaryDirectory() as tmp:
+            env=ns["build_environment"](Path(tmp), {"PATH":"/usr/bin", "JAVA_HOME":"/test/jdk", "ANDROID_HOME":"/test/sdk"})
+            self.assertIn("/usr/bin/core_perl",env["PATH"].split(":"))
+            self.assertEqual(env["HOST"],"0")
+            self.assertEqual(env["ANDROID_HOME"],"/test/sdk")
+
+    def test_shasum_fallback_checks_digest_and_rejects_wrong_algorithm(self):
+        import hashlib, shutil, subprocess
+        ns=load()
+        sha=shutil.which("sha256sum")
+        self.assertIsNotNone(sha)
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)
+            with patch.object(ns["shutil"],"which",side_effect=lambda name, **kw: sha if name=="sha256sum" else None):
+                env=ns["build_environment"](folder, {"PATH":"/usr/bin"})
+            tool=folder/"build-tools/shasum"
+            sample=folder/"sample"
+            sample.write_bytes(b"OMA Studio")
+            good=hashlib.sha256(sample.read_bytes()).hexdigest()
+            def check(value):
+                return subprocess.run([str(tool),"-a","256","-c","--status"],input=f"{value}  {sample}\n",text=True,env=env).returncode
+            self.assertEqual(check(good),0)
+            self.assertNotEqual(check("0"*64),0)
+            self.assertNotEqual(subprocess.run([str(tool),"-a","1",str(sample)],env=env).returncode,0)
+            printed=subprocess.check_output([str(tool),"-a","256",str(sample)],env=env,text=True)
+            self.assertTrue(printed.startswith(good))
+
+    def test_failed_build_keeps_previous_candidate(self):
+        ns=load()
+        from unittest.mock import Mock
+        old={"kind":"test","sha":"a"*40,"signed_sha":"b"*64}
+        save=Mock()
+        new={"kind":"test","sha":"c"*40}
+        with patch.dict(ns,read_state=lambda:{"test_candidate":old},resolve_ref=lambda *a:new,local_build=Mock(side_effect=RuntimeError("preflight")),save=save):
+            with self.assertRaisesRegex(RuntimeError,"preflight"):
+                ns["perform"]("local",["origin/main","c"*40])
+        self.assertTrue(all("test_candidate" not in call.kwargs for call in save.call_args_list))
+        self.assertIn({"operation_sha":"c"*40},[call.kwargs for call in save.call_args_list])
+
     def test_test_candidate_never_publishes(self):
         ns=load()
         with patch.dict(ns,read_state=lambda:{"test_candidate":{"kind":"test"}}):
