@@ -152,7 +152,7 @@ def dashboard(ref):
         raise RuntimeError('Ветка не найдена. Выберите существующую ветку.')
     base = 'upstream/main'
     result = dict(ref=ref, sync=sync_state(), head=git('branch', '--show-current'),
-                  dirty=git('status', '--porcelain'), hash=git('rev-parse', '--short', ref),
+                  dirty=git('status', '--porcelain'), head_hash=git('rev-parse', '--short', 'HEAD'), hash=git('rev-parse', '--short', ref),
                   upstream=git('rev-parse', '--short', base), fork=git('rev-parse', '--short', 'origin/main'),
                   fork_url='https://github.com/Xonars/dev.omalauncher-another', branches=[])
     result.update(counts(base, 'origin/main'))
@@ -193,13 +193,16 @@ def write_snapshot(path, data):
 def cached_dashboard(ref):
     global DEADLINE
     key = hashlib.sha256(ref.encode()).hexdigest()
-    path = CACHE / ("studio-v11-snapshot-" + key + ".json")
-    with (CACHE / ("studio-v11-snapshot-" + key + ".lock")).open("w") as lock:
+    path = CACHE / ("studio-v12-snapshot-" + key + ".json")
+    with (CACHE / ("studio-v12-snapshot-" + key + ".lock")).open("w") as lock:
         old = read_snapshot(path)
         snapshot = old.get("data") or {}
         def response(warning="", refreshing=False):
+            sync = sync_state()
+            at = sync.get('origin', 0)
+            label = 'GitHub: ' + datetime.fromtimestamp(at).strftime('%d.%m %H:%M') if at else 'GitHub ещё не обновлялся'
             if snapshot.get("ref") == ref:
-                return dict(snapshot, sync=sync_state(), stale=bool(warning or refreshing),
+                return dict(snapshot, sync=sync, sync_label=label, stale=bool(warning or refreshing),
                             refresh_error=warning, refreshing=refreshing,
                             snapshot_at=old.get("success", 0))
             return dict(ref=ref, error=warning or "Читаем репозиторий…", sync=sync_state(), refreshing=refreshing)
