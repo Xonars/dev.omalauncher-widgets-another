@@ -11,7 +11,7 @@ app "OMA · обновление" {
   let owlUiRuleWidth = 1
   let owlUiBreakpointMedium = 600
   let owlUiBreakpointExpanded = 840
-  meta { owl: 10; version: "2.1.0" }
+  meta { owl: 10; version: "2.2.0" }
   title: "OMA · обновление"
   back: view != "Обновление"
   onBack: view = "Обновление"
@@ -26,6 +26,7 @@ app "OMA · обновление" {
 
 
   let releaseHelper = """
+import base64
 import fcntl
 import hashlib
 import json
@@ -223,9 +224,63 @@ def select_release(release):
                 notes=str(release.get("body") or "")[:12000],
                 notes_items=notes_items(release.get("body")))
 
-def latest(secret):
+def metadata_code(data, selected):
+    if not isinstance(data, dict):
+        raise ValueError("release.json: object required")
+    code = data.get("versionCode")
+    if (type(data.get("schema")) is not int or data["schema"] != 1 or
+            data.get("applicationId") != APP or data.get("apk") != selected["name"] or
+            data.get("size") != selected["size"] or data.get("sha256") != selected["sha256"] or
+            type(code) is not int or not 0 < code <= 2147483647 or
+            not isinstance(data.get("versionName"), str) or not 0 < len(data["versionName"]) <= 120):
+        raise ValueError("release.json: metadata does not match APK")
+    return code
+
+def release_hint(release, selected, secret):
+    # Metadata is a preflight hint, not proof of the APK signature or contents.
+    assets = [a for a in release.get("assets", []) if a.get("name") == "release.json"]
+    if assets:
+        try:
+            if len(assets) != 1:
+                raise ValueError()
+            asset = assets[0]
+            size = asset.get("size")
+            digest = asset.get("digest") or ""
+            if (asset.get("state") != "uploaded" or type(asset.get("id")) is not int or asset["id"] <= 0 or
+                    type(size) is not int or not 0 < size <= 16384 or not re.fullmatch(r"sha256:[0-9a-fA-F]{64}", digest)):
+                raise ValueError()
+            with open_url(API + "/releases/assets/" + str(asset["id"]), secret, True) as response:
+                raw = response.read(16385)
+            if len(raw) != size or hashlib.sha256(raw).hexdigest() != digest[7:].lower():
+                raise ValueError()
+            data = json.loads(raw)
+            return dict(hint_code=metadata_code(data, selected), hint_source="manifest")
+        except (ValueError, KeyError, TypeError, RuntimeError, OSError):
+            return dict(hint_warning="Метаданные release.json недоступны или не совпадают с APK.")
+    # Legacy release: resolve the exact tag, not current main. Source code is only a hint.
+    tag = selected.get("tag", "")
+    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-build[0-9]+)?", tag):
+        return {}
     try:
-        return select_release(api("/releases/latest", secret))
+        sha = api("/commits/" + urllib.parse.quote(tag, safe=""), secret)["sha"]
+        if not re.fullmatch(r"[0-9a-f]{40}", sha):
+            raise ValueError()
+        raw = api("/contents/app/build.gradle.kts?ref=" + sha, secret)
+        gradle = base64.b64decode(raw["content"]).decode()
+        codes = re.findall(r"^\s*versionCode\s*=\s*(\d+)\s*$", gradle, re.M)
+        if len(codes) != 1 or not 0 < int(codes[0]) <= 2147483647:
+            raise ValueError()
+        return dict(hint_code=int(codes[0]), hint_source="tag")
+    except (ValueError, KeyError, TypeError, RuntimeError, OSError):
+        return {}
+
+def latest(secret, hints=False):
+    try:
+        release = api("/releases/latest", secret)
+        selected = select_release(release)
+        if hints and selected:
+            selected.update(release_hint(release, selected, secret))
+        return selected
     except HttpFailure as e:
         if e.code == 404:
             try:
@@ -389,7 +444,7 @@ def perform(action):
             if action == "check":
                 save(phase="checking", message="Проверяем GitHub Releases", progress=0)
                 version = installed()
-                selected = latest(token())
+                selected = latest(token(), hints=True)
                 code = known_code(old, selected)
                 local = bool(selected and local_candidate(selected))
                 # A 2.0 recheck may already have erased the version. Recover it from the saved APK, without network transfer.
@@ -448,18 +503,28 @@ def perform(action):
             message = str(exc) if type(exc) is RuntimeError or isinstance(exc, HttpFailure) else "Операция не завершена. Проверьте сеть, свободное место и версию OMA."
             save(phase="error", message=message)
 
+def migrate_notes(state):
+    selected = state.get("selected")
+    if isinstance(selected, dict) and not isinstance(selected.get("notes_items"), list):
+        state = dict(state, selected=dict(selected, notes_items=notes_items(selected.get("notes"))))
+    return state
+
 def status():
     CACHE.mkdir(parents=True, exist_ok=True)
     with (CACHE / "operation.lock").open("w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            return read()
+            return migrate_notes(read())
         if read().get("phase") in ("checking", "downloading", "installing"):
             (CACHE / "release.part.apk").unlink(missing_ok=True)
             (CACHE / "cancel").unlink(missing_ok=True)
             save(phase="error", message="Операция прервана. Проверьте установленную версию и повторите.")
-        return read()
+        old = read()
+        migrated = migrate_notes(old)
+        if migrated != old:
+            save(selected=migrated["selected"])
+        return migrated
 
 if __name__ == "__main__":
     action = sys.argv[1]
@@ -483,14 +548,18 @@ print("ok")
   state releaseRequestedAt = 0
   state releaseOutput = ""
   let installedCode = phoneVersion.versionCode ?? release.installed
-  let releaseKnown = release.code != null && installedCode != null
-  let releaseNewer = releaseKnown && release.code > installedCode
-  let releaseAhead = releaseKnown && release.code < installedCode
-  let releaseApplied = releaseKnown && release.code <= installedCode
+  let displayCode = release.code ?? release.selected.hint_code
+  let releaseKnown = displayCode != null && installedCode != null
+  let releaseNewer = releaseKnown && displayCode > installedCode
+  let releaseAhead = releaseKnown && displayCode < installedCode
+  let releaseApplied = releaseKnown && displayCode <= installedCode
+  let hintOnly = release.code == null && release.selected.hint_code != null
+  let hintLabel = release.selected.hint_source == "manifest" ? "по release.json" : "по исходникам тега"
+  let releaseDescription = hintOnly ? (releaseAhead ? "Установленная сборка новее " : releaseApplied ? "Сборки совпадают " : "Доступна сборка ") + hintLabel + ". APK ещё не проверен." : release.message ?? "Проверьте наличие готового APK."
   let releaseBusy = releaseRequest != "" || contains(["checking", "downloading", "installing"], release.phase ?? "")
   let releaseCanDownload = release.selected != null && !releaseApplied && (release.phase == "available" || release.phase == "error" || release.phase == "current" || release.phase == "done")
-  let releaseCanInstall = release.phase == "ready" && releaseNewer
-  let releaseHeadline = releaseBusy ? "Обновление выполняется" : release.phase == "error" ? "Проверка не завершена" : releaseAhead ? "Обновление не требуется" : releaseApplied ? "Установлена актуальная сборка" : releaseNewer ? "Доступно обновление" : release.phase == "empty" ? "Нет опубликованного APK" : "Обновление OMA Another"
+  let releaseCanInstall = release.phase == "ready" && release.code != null && installedCode != null && release.code > installedCode
+  let releaseHeadline = releaseBusy ? "Обновление выполняется" : release.phase == "error" ? "Проверка не завершена" : hintOnly ? (releaseApplied ? "По метаданным обновление не требуется" : "Найден более новый выпуск") : releaseAhead ? "Обновление не требуется" : releaseApplied ? "Установлена актуальная сборка" : releaseNewer ? "Доступно обновление" : release.phase == "empty" ? "Нет опубликованного APK" : "Обновление OMA Another"
   when releaseRequest != "" && (now - releaseRequestedAt >= 5 || (release.updated ?? 0) >= releaseRequestedAt + 1) { releaseRequest = "" }
   on releaseOutput { if value != "" && value != "ok" { releaseRequest = ""; notify("OMA · релизы", "Не удалось запустить помощник") } }
 
@@ -511,7 +580,183 @@ print("ok")
   state syncOutput = ""
   state syncing = false
   state syncAt = 0
-  source repo = cmd("python /root/.config/omalauncher/widgets/oma-update/repository.py --ref ${sh(selectedRef)}") every 120s json timeout 60s
+  let repoHelper = """
+#!/usr/bin/env python3
+# Read-only repository dashboard. Fetch updates refs, never checks out or merges.
+import argparse
+import hashlib
+import tempfile
+import fcntl
+import json
+import os
+from pathlib import Path
+import subprocess
+import time
+
+REPO = Path('/root/dev.omalauncher-another')
+CACHE = Path('/root/.cache/oma-updater')
+CACHE.mkdir(parents=True, exist_ok=True)
+SYNC = CACHE / 'repository-sync.json'
+DEADLINE = None
+os.umask(0o077)
+
+def git(*args):
+    timeout = 20 if DEADLINE is None else min(20, DEADLINE - time.monotonic())
+    if timeout <= 0:
+        raise RuntimeError("Лимит времени чтения Git")
+    p = subprocess.run(['git', '--no-pager', *args], cwd=REPO, text=True,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
+    if p.returncode:
+        raise RuntimeError(p.stderr.strip()[-1200:] or 'Ошибка Git')
+    return p.stdout.strip()
+
+def sync_state():
+    try:
+        return json.loads(SYNC.read_text())
+    except (OSError, ValueError):
+        return {}
+
+def fetch():
+    with (CACHE / 'repository-fetch.lock').open('w') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        state = sync_state()
+        errors = []
+        for remote in ('origin', 'upstream'):
+            try:
+                p = subprocess.run(['git', 'fetch', '--no-tags', remote], cwd=REPO,
+                                   text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                   timeout=120, env={**os.environ, 'GIT_TERMINAL_PROMPT': '0'})
+                if p.returncode:
+                    raise RuntimeError(p.stderr.strip()[-900:])
+                state[remote] = int(time.time())
+            except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
+                errors.append(f'{remote}: {exc}')
+        state.update(error='\n'.join(errors), attempted=int(time.time()))
+        tmp = SYNC.with_suffix('.tmp')
+        tmp.write_text(json.dumps(state))
+        tmp.replace(SYNC)
+
+def commits(revision):
+    rows = git('log', '-n', '30', '--format=%h%x09%cs%x09%s', revision)
+    return [dict(zip(('hash', 'date', 'subject'), row.split('\t', 2))) for row in rows.splitlines()]
+
+def counts(base, ref):
+    behind, ahead = map(int, git('rev-list', '--left-right', '--count', f'{base}...{ref}').split())
+    return dict(ahead=ahead, behind=behind)
+
+def dashboard(ref):
+    branches = git('for-each-ref', '--format=%(refname:short)%09%(objectname:short)%09%(committerdate:short)%09%(symref)%09%(subject)', 'refs/heads', 'refs/remotes/origin', 'refs/remotes/upstream').splitlines()
+    refs = []
+    for row in branches:
+        name, sha, date, symref, subject = row.split('\t', 4)
+        if not symref:
+            refs.append((name, sha, date, subject))
+    allowed = {row[0] for row in refs}
+    if ref not in allowed:
+        raise RuntimeError('Ветка не найдена. Выберите существующую ветку.')
+    base = 'upstream/main'
+    result = dict(ref=ref, sync=sync_state(), head=git('branch', '--show-current'),
+                  dirty=git('status', '--porcelain'), hash=git('rev-parse', '--short', ref),
+                  upstream=git('rev-parse', '--short', base), fork=git('rev-parse', '--short', 'origin/main'),
+                  fork_url='https://github.com/Xonars/dev.omalauncher-another', branches=[])
+    result.update(counts(base, ref))
+    result['published'] = counts('origin/main', 'HEAD')
+    result['own'] = commits(f'{base}..{ref}')
+    result['incoming'] = commits(f'{ref}..{base}')
+    result['recent'] = commits(ref)
+    result['summary'] = git('diff', '--shortstat', base, ref)
+    result['files'] = []
+    for row in git('diff', '--numstat', base, ref).splitlines()[:60]:
+        added, removed, path = row.split('\t', 2)
+        result['files'].append(dict(path=path, added=added, removed=removed))
+    result['patches'] = sum(row.startswith('+') for row in git('cherry', base, ref).splitlines())
+    # Core snapshot first. Branch divergence is optional and bounded; deduplicate identical commits.
+    by_sha = {}
+    for name, sha, date, subject in refs[:60]:
+        row = dict(name=name, hash=sha, date=date, subject=subject)
+        try:
+            if sha not in by_sha:
+                by_sha[sha] = counts(base, name)
+            row.update(by_sha[sha])
+        except (RuntimeError, subprocess.TimeoutExpired):
+            row.update(ahead=None, behind=None)
+        result['branches'].append(row)
+    result['error'] = ''
+    return result
+
+def read_snapshot(path):
+    try:
+        value = json.loads(path.read_text())
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+def write_snapshot(path, data):
+    with tempfile.NamedTemporaryFile(dir=CACHE, mode="w", delete=False) as f:
+        json.dump(data, f, ensure_ascii=False)
+    os.replace(f.name, path)
+
+def cached_dashboard(ref):
+    global DEADLINE
+    key = hashlib.sha256(ref.encode()).hexdigest()
+    path = CACHE / ("repo-snapshot-" + key + ".json")
+    with (CACHE / ("repo-snapshot-" + key + ".lock")).open("w") as lock:
+        old = read_snapshot(path)
+        snapshot = old.get("data") or {}
+        def response(warning="", refreshing=False):
+            if snapshot.get("ref") == ref:
+                return dict(snapshot, sync=sync_state(), stale=bool(warning or refreshing),
+                            refresh_error=warning, refreshing=refreshing,
+                            snapshot_at=old.get("success", 0))
+            return dict(ref=ref, error=warning or "Читаем репозиторий…", sync=sync_state(), refreshing=refreshing)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return response(refreshing=True)
+        old = read_snapshot(path)
+        snapshot = old.get("data") or {}
+        now = int(time.time())
+        sync = sync_state()
+        fetched = max(sync.get("origin", 0), sync.get("upstream", 0), sync.get("attempted", 0))
+        attempted = old.get("attempted", 0)
+        if now - attempted < (60 if old.get("warning") else 300) and fetched <= attempted:
+            return response(old.get("warning", ""))
+        DEADLINE = time.monotonic() + 30
+        try:
+            data = dashboard(ref)
+            old = dict(data=data, success=int(time.time()), attempted=now, warning="")
+        except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as exc:
+            old.update(attempted=now, warning=str(exc)[:500] or "Ошибка чтения Git")
+        finally:
+            DEADLINE = None
+        try:
+            write_snapshot(path, old)
+        except OSError:
+            pass
+        snapshot = old.get("data") or {}
+        return response(old.get("warning", ""))
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--ref', default='origin/main')
+    parser.add_argument('--fetch', action='store_true')
+    args = parser.parse_args()
+    try:
+        if args.fetch:
+            fetch()
+            print(json.dumps(sync_state(), ensure_ascii=False))
+        else:
+            print(json.dumps(cached_dashboard(args.ref), ensure_ascii=False))
+    except Exception as exc:
+        print(json.dumps(dict(error=str(exc), sync=sync_state()), ensure_ascii=False))
+
+if __name__ == '__main__':
+    main()
+"""
+  source repo = cmd("python -c ${sh(repoHelper)} --ref ${sh(selectedRef)}") every 30s json timeout 60s
   let repoOk = repo != null && repo.error == "" && repo.ref == selectedRef
   let visibleCommits = commitMode == "Свои" ? repo.own : commitMode == "Симон" ? repo.incoming : repo.recent
   on syncOutput {
@@ -551,7 +796,7 @@ print("ok")
   let buildElapsed = max(0, (busy ? now : (status.finished_at ?? now)) - operationStart)
   let stageElapsed = max(0, now - (requestedAction != "" ? requestedAt : (status.stage_started ?? requestedAt)))
   let elapsed = max(0, now - requestedAt)
-  let available = repo != null && repo.error == "" && health.built_commit != null ? !startsWith(health.built_commit, repo.fork) : status.available == true
+  let available = repoOk && repo.stale != true && health.built_commit != null ? !startsWith(health.built_commit, repo.fork) : status.available == true
   let apkReady = health.apk_exists == true
   let remoteCommit = repoOk ? repo.fork : (status.remote ?? "")
   let installedCommit = match(sys.launcher ?? "", "-g([0-9a-f]+)")[0]
@@ -700,10 +945,11 @@ print("ok")
     Column { fill: width; gap: owlUiSpaceMd
     if view == "Обновление" {
       OwlHeading { context: "СИСТЕМА / ОБЗОР"; label: "OMA Update" }
-      OwlStatusHeading { label: releaseHeadline; description: releaseAhead ? "Установленная сборка новее релиза" : "Стабильный канал GitHub Releases"; tint: releaseBusy ? accent : release.phase == "error" ? red : releaseApplied ? green : accent }
+      Text { text: "OMA UPDATE / 2.2.0"; font: mono; fontSize: 12; color: muted }
+      OwlStatusHeading { label: releaseHeadline; description: hintOnly ? releaseDescription : releaseAhead ? "Установленная сборка новее релиза" : "Стабильный канал GitHub Releases"; tint: releaseBusy ? accent : release.phase == "error" ? red : releaseApplied ? green : accent }
       OwlMetric { label: "УСТАНОВЛЕННАЯ СБОРКА"; valueText: str(installedCode ?? "—"); tint: foreground }
       OwlDetail { label: "Последний релиз"; valueText: release.selected.tag ?? "Не проверен" }
-      if release.code != null { OwlDetail { label: "Сборка релиза"; valueText: str(release.code) } }
+      if displayCode != null { OwlDetail { label: hintOnly ? "Сборка · предварительно" : "Сборка релиза"; valueText: str(displayCode) } }
       if releaseCanAct && !releaseCanInstall && !releaseCanDownload {
         Box { onTap: { releaseRequest = "check"; releaseRequestedAt = now; releaseOutput = ""; releaseOutput = run("python -c ${sh(releaseLauncher)} ${sh(releaseHelper)} check") }; OwlAction { label: "Проверить обновления"; role: "primary" } }
         Box { onTap: view = "Релизы"; OwlAction { label: "Сведения о релизе"; role: "secondary" } }
@@ -720,14 +966,15 @@ print("ok")
       OwlHeading { context: "СИСТЕМА / РЕЛИЗЫ"; label: "Обновление" }
       Column { fill: width; gap: owlUiSpaceSm
         Text { text: "GitHub Releases · без сборки"; font: mono; fontSize: 12; color: accent }
-        OwlStatusHeading { label: releaseHeadline; description: release.message ?? "Проверьте наличие готового APK."; tint: releaseBusy ? accent : release.phase == "error" ? red : releaseApplied ? green : accent }
+        OwlStatusHeading { label: releaseHeadline; description: releaseDescription; tint: releaseBusy ? accent : release.phase == "error" ? red : releaseApplied ? green : accent }
         if release.selected != null {
           Text { text: "Релиз · " + release.selected.tag; bold: true; maxLines: 2 }
           Text { text: release.selected.name; style: small; maxLines: 3 }
           Text { text: "${round(release.selected.size / 1048576)} МиБ"; style: small; color: muted }
         }
         if phoneVersion.versionCode != null || release.installed != null { OwlDetail { label: "Установлен Build"; valueText: str(phoneVersion.versionCode ?? release.installed) } }
-        if release.code != null { OwlDetail { label: "APK · Build"; valueText: str(release.code) } }
+        if displayCode != null { OwlDetail { label: hintOnly ? "Build · " + hintLabel : "APK · Build"; valueText: str(displayCode) } }
+        if (release.selected.hint_warning ?? "") != "" { Text { text: release.selected.hint_warning; font: sans; color: yellow } }
         if release.selected != null && (release.selected.notes ?? "") != "" {
           Box { onTap: notesOpen = !notesOpen; OwlAction { label: notesOpen ? "Скрыть изменения" : "Что нового"; role: "secondary" } }
           if notesOpen {
@@ -756,6 +1003,9 @@ print("ok")
             Box { fill: width; onTap: { releaseRequest = "check"; releaseRequestedAt = now; releaseOutput = ""; releaseOutput = run("python -c ${sh(releaseLauncher)} ${sh(releaseHelper)} check") }; OwlAction { label: "Проверить релиз"; role: releaseCanInstall || releaseCanDownload ? "secondary" : "primary" } }
             if releaseCanDownload {
               Box { fill: width; onTap: { releaseRequest = "download"; releaseRequestedAt = now; releaseOutput = ""; releaseOutput = run("python -c ${sh(releaseLauncher)} ${sh(releaseHelper)} download") }; OwlAction { label: "Скачать APK"; role: "primary" } }
+            }
+            if hintOnly && releaseApplied && release.phase == "available" {
+              Box { fill: width; onTap: { releaseRequest = "download"; releaseRequestedAt = now; releaseOutput = ""; releaseOutput = run("python -c ${sh(releaseLauncher)} ${sh(releaseHelper)} download") }; OwlAction { label: "Проверить APK вручную"; role: "secondary" } }
             }
             if releaseCanInstall {
               Box { fill: width; onTap: { releaseRequest = "install"; releaseRequestedAt = now; releaseOutput = ""; releaseOutput = run("python -c ${sh(releaseLauncher)} ${sh(releaseHelper)} install") }; OwlAction { label: "Установить обновление"; role: "primary" } }
@@ -897,7 +1147,10 @@ print("ok")
         }
         OwlDetail { label: "Выбранная ветка"; valueText: repo.hash }
         OwlDetail { label: "Upstream"; valueText: repo.upstream }
-      } else { Text { text: repo.error ?? "Читаем репозиторий…"; color: yellow; maxLines: 5 } }
+      } else { Text { text: (repo.error ?? "") != "" ? repo.error : "Читаем репозиторий…"; color: yellow; maxLines: 5 } }
+      if repoOk && (syncing || repo.stale == true) { Text { text: "Отображаются последние полученные данные."; font: sans; color: yellow } }
+      if repoOk && (repo.refresh_error ?? "") != "" { Text { text: repo.refresh_error; font: sans; color: yellow; maxLines: 4 } }
+      if repoOk && repo.snapshot_at != null { Text { text: "Снимок · " + fmtTime(repo.snapshot_at, "dd.MM HH:mm"); font: mono; fontSize: 12; color: muted } }
       Text { text: repo.sync.upstream != null ? "Симон: получено ${fmtTime(repo.sync.upstream, 'dd.MM HH:mm')}" : "Данные локальные · обновите с GitHub"; style: small; color: muted }
       Text { text: repo.sync.origin != null ? "Форк: получено ${fmtTime(repo.sync.origin, 'dd.MM HH:mm')}" : "Форк ещё не проверен по сети"; style: small; color: muted }
       if syncing {
@@ -907,7 +1160,7 @@ print("ok")
           syncOutput = ""
           syncing = true
           syncAt = now
-          syncOutput = run("python /root/.config/omalauncher/widgets/oma-update/repository.py --fetch")
+          syncOutput = run("python -c ${sh(repoHelper)} --fetch")
         } }
       }
       if (repo.sync.error ?? "") != "" { Text { text: repo.sync.error; style: small; color: red; maxLines: 6 } }

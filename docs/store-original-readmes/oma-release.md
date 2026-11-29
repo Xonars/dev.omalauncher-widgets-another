@@ -14,3 +14,9 @@
 6. Открыть OMA Update и установить обновление.
 
 Приложение не выполняет подпись и публикацию само. Не хранит пароли, токены или ключи. Для выпуска используется существующий ключ, не временный ключ CI.
+
+## Release protocol v1 (OMA Update 2.2)
+
+Publish `release.json` alongside the manually signed APK. In OMA Release 1.1 use «Копировать команду release.json» after signing and renaming the APK to OMA-Another-VERSION.apk. The command checks versionName, versionCode, applicationId, pinned certificate and ARM64 ZIP content before writing the metadata. Upload both files to the same draft; publish manually. No key access or automatic publishing.
+
+Schema 1: applicationId, versionName, versionCode, apk (exact name), size (bytes), sha256 (lowercase hex), schema=1. OMA Update checks the GitHub digest of the metadata file and its match to APK asset metadata. This is a preflight hint only, never substitutes for actual APK verification. Legacy tags can provide source-only hints; unknown or malformed metadata falls back to manual download and verification. Existing releases are not changed.
