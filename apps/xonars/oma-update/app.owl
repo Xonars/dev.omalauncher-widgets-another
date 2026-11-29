@@ -187,7 +187,7 @@ def api(path, secret):
     return json.loads(data)
 
 def notes_items(body):
-    """Plain-text subset of GitHub release notes; only trusted PR numbers become links."""
+    # Plain-text subset of GitHub release notes; only trusted PR numbers become links.
     result = []
     for raw in str(body or "")[:12000].splitlines():
         line = raw.strip()
