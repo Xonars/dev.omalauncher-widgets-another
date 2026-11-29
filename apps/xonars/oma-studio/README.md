@@ -1,5 +1,7 @@
 # OMA Studio 1.0 — Development & Release Center
 
+Автор оригинала: [Xonars](https://github.com/Xonars/dev.omalauncher-widgets-another). Использует существующие помощники OMA Update, OMA Release и Spatial UI; лицензии сохранены.
+
 Experimental maintainer-only OWL app. Requires Linux and the existing local GitHub CLI session, repository at ~/dev.omalauncher-another, Android SDK and phone-compatible build tools. Existing OMA Update and OMA Release are unchanged during migration.
 
 - Development: read-only branch/commit dashboard; fetch refs; PR links; upstream comparison and diagnostic Codex prompt.
