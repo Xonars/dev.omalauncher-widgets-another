@@ -607,7 +607,7 @@ print("ok")
   let releaseApplied = releaseKnown && displayCode <= installedCode
   let hintOnly = release.code == null && release.selected.hint_code != null
   let hintLabel = release.selected.hint_source == "manifest" ? "по release.json" : "по исходникам тега"
-  let releaseDescription = hintOnly ? (releaseAhead ? "Установленная сборка новее " : releaseApplied ? "Сборки совпадают " : "Доступна сборка ") + hintLabel + ". APK ещё не проверен." : release.message ?? "Проверьте наличие готового APK."
+  let releaseDescription = release.phase == "error" || contains(["checking", "downloading", "installing"], release.phase ?? "") ? (release.message ?? "Операция выполняется…") : hintOnly ? (releaseAhead ? "Установленная сборка новее " : releaseApplied ? "Сборки совпадают " : "Доступна сборка ") + hintLabel + ". APK ещё не проверен." : release.message ?? "Проверьте наличие готового APK."
   let releaseBusy = releaseRequest != "" || contains(["checking", "downloading", "installing"], release.phase ?? "")
   let releaseCanDownload = release.selected != null && !releaseApplied && (release.phase == "available" || release.phase == "error" || release.phase == "current" || release.phase == "done")
   let releaseCanInstall = release.phase == "ready" && release.code != null && installedCode != null && release.code > installedCode
@@ -645,8 +645,8 @@ from pathlib import Path
 import subprocess
 import time
 
-REPO = Path('/root/dev.omalauncher-another')
-CACHE = Path('/root/.cache/oma-updater')
+REPO = Path.home() / "dev.omalauncher-another"
+CACHE = Path.home() / ".cache/oma-updater"
 CACHE.mkdir(parents=True, exist_ok=True)
 SYNC = CACHE / 'repository-sync.json'
 DEADLINE = None
@@ -808,7 +808,13 @@ def main():
 if __name__ == '__main__':
     main()
 """
-  source repo = cmd("python -c ${sh(repoHelper)} --ref ${sh(selectedRef)}") every 30s json timeout 60s
+  source repoRaw = cmd("python -c ${sh(repoHelper)} --ref ${sh(selectedRef)}") every 30s json timeout 60s
+  state repoLast = null
+  on repoRaw first {
+    if value != null && value.error == "" && value.ref == selectedRef { repoLast = value }
+  }
+  let repoWaiting = repoRaw == null || repoRaw.ref != selectedRef || (repoRaw.error ?? "") != ""
+  let repo = !repoWaiting ? repoRaw : repoLast != null && repoLast.ref == selectedRef ? repoLast : repoRaw
   let repoOk = repo != null && repo.error == "" && repo.ref == selectedRef
   let visibleCommits = commitMode == "Свои" ? repo.own : commitMode == "Симон" ? repo.incoming : repo.recent
   on syncOutput {
@@ -848,7 +854,7 @@ if __name__ == '__main__':
   let buildElapsed = max(0, (busy ? now : (status.finished_at ?? now)) - operationStart)
   let stageElapsed = max(0, now - (requestedAction != "" ? requestedAt : (status.stage_started ?? requestedAt)))
   let elapsed = max(0, now - requestedAt)
-  let available = repoOk && repo.stale != true && health.built_commit != null ? !startsWith(health.built_commit, repo.fork) : status.available == true
+  let available = repoOk && !repoWaiting && repo.stale != true && health.built_commit != null ? !startsWith(health.built_commit, repo.fork) : status.available == true
   let apkReady = health.apk_exists == true
   let remoteCommit = repoOk ? repo.fork : (status.remote ?? "")
   let installedCommit = match(sys.launcher ?? "", "-g([0-9a-f]+)")[0]
@@ -998,7 +1004,7 @@ if __name__ == '__main__':
     if view == "Обновление" {
       OwlHeading { context: "СИСТЕМА / ОБЗОР"; label: "OMA Update" }
       Text { text: "OMA UPDATE / 2.2.0"; font: mono; fontSize: 12; color: muted }
-      OwlStatusHeading { label: releaseHeadline; description: hintOnly ? releaseDescription : releaseAhead ? "Установленная сборка новее релиза" : "Стабильный канал GitHub Releases"; tint: releaseBusy ? accent : release.phase == "error" ? red : releaseApplied ? green : accent }
+      OwlStatusHeading { label: releaseHeadline; description: release.phase == "error" || releaseBusy || hintOnly ? releaseDescription : releaseAhead ? "Установленная сборка новее релиза" : "Стабильный канал GitHub Releases"; tint: releaseBusy ? accent : release.phase == "error" ? red : releaseApplied ? green : accent }
       OwlMetric { label: "УСТАНОВЛЕННАЯ СБОРКА"; valueText: str(installedCode ?? "—"); tint: foreground }
       OwlDetail { label: "Последний релиз"; valueText: release.selected.tag ?? "Не проверен" }
       if displayCode != null { OwlDetail { label: hintOnly ? "Сборка · предварительно" : "Сборка релиза"; valueText: str(displayCode) } }
@@ -1200,7 +1206,8 @@ if __name__ == '__main__':
         OwlDetail { label: "Выбранная ветка"; valueText: repo.hash }
         OwlDetail { label: "Upstream"; valueText: repo.upstream }
       } else { Text { text: (repo.error ?? "") != "" ? repo.error : "Читаем репозиторий…"; color: yellow; maxLines: 5 } }
-      if repoOk && (syncing || repo.stale == true) { Text { text: "Отображаются последние полученные данные."; font: sans; color: yellow } }
+      if repoOk && (syncing || repoWaiting || repo.stale == true) { Text { text: "Отображаются последние полученные данные."; font: sans; color: yellow } }
+      if repoOk && repoWaiting && (repoRaw.error ?? "") != "" { Text { text: repoRaw.error; font: sans; color: yellow; maxLines: 4 } }
       if repoOk && (repo.refresh_error ?? "") != "" { Text { text: repo.refresh_error; font: sans; color: yellow; maxLines: 4 } }
       if repoOk && repo.snapshot_at != null { Text { text: "Снимок · " + fmtTime(repo.snapshot_at, "dd.MM HH:mm"); font: mono; fontSize: 12; color: muted } }
       Text { text: repo.sync.upstream != null ? "Симон: получено ${fmtTime(repo.sync.upstream, 'dd.MM HH:mm')}" : "Данные локальные · обновите с GitHub"; style: small; color: muted }

@@ -183,5 +183,20 @@ class Releases(unittest.TestCase):
             self.assertEqual(ns["release_hint"]({}, selected, ""), dict(hint_code=74, hint_source="tag"))
         self.assertIsNone(ns["known_code"]({}, selected))
 
+    def test_manifest_digest_and_asset_binding(self):
+        import io
+        selected = ns["select_release"](self.release(self.asset()))
+        data = dict(schema=1, applicationId=ns["APP"], versionName="1.12.0", versionCode=74,
+                    apk=selected["name"], size=selected["size"], sha256=selected["sha256"])
+        raw = json.dumps(data).encode()
+        asset = dict(name="release.json", id=51, size=len(raw), state="uploaded",
+                     digest="sha256:" + hashlib.sha256(raw).hexdigest())
+        with patch.dict(ns, open_url=lambda *a: io.BytesIO(raw)):
+            self.assertEqual(ns["release_hint"](dict(assets=[asset]), selected, ""),
+                             dict(hint_code=74, hint_source="manifest"))
+            bad = dict(asset, digest="sha256:"+"0"*64)
+            self.assertIn("hint_warning", ns["release_hint"](dict(assets=[bad]), selected, ""))
+        self.assertIsNone(ns["known_code"]({}, dict(selected, hint_code=74)))
+
 if __name__ == "__main__":
     unittest.main()

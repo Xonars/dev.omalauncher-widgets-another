@@ -29,3 +29,12 @@ class ReleaseInspector(unittest.TestCase):
             self.fail("Already published must not request artifacts")
         with patch.dict(ns,api=api,gh=lambda *a:[dict(tagName="v1.11.0-build70",isDraft=False,isPrerelease=False)]):
             self.assertEqual(ns["inspect"]()["phase"],"current")
+
+    def test_legacy_release_history(self):
+        import base64
+        def api(path):
+            if path.startswith("/commits/"):
+                return dict(sha="a"*40)
+            return dict(content=base64.b64encode(b'versionCode = 74\nversionName = "1.12.0"'))
+        with patch.dict(ns, api=api):
+            self.assertEqual(ns["published_build"]([dict(tagName="v1.12.0",isDraft=False,isPrerelease=False)]),74)
