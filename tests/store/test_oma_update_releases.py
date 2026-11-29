@@ -102,5 +102,57 @@ class Releases(unittest.TestCase):
                     run.assert_not_called()
                     self.assertEqual(saved.call_args.kwargs["phase"], "current")
 
+    def test_recheck_reuses_verified_version(self):
+        from unittest.mock import Mock
+        selected = ns["select_release"](self.release(self.asset()))
+        for version, phase in ((75, "current"), (74, "current"), (73, "available")):
+            old = dict(selected=selected, code=74, phase="current")
+            saved = Mock()
+            with patch.dict(ns, read=lambda: old, save=saved, installed=lambda: version,
+                            latest=lambda _: dict(selected, notes="changed"), token=lambda: "",
+                            local_candidate=lambda _: False), patch.dict(ns, verify=Mock()) as patched:
+                ns["perform"]("check")
+                patched["verify"].assert_not_called()
+            self.assertEqual(saved.call_args.kwargs["code"], 74)
+            self.assertEqual(saved.call_args.kwargs["phase"], phase)
+
+    def test_asset_identity_and_missing_local_file(self):
+        selected = ns["select_release"](self.release(self.asset()))
+        old = dict(verified=dict(key=ns["asset_key"](selected), code=74))
+        self.assertEqual(ns["known_code"](old, dict(selected, notes="new")), 74)
+        self.assertIsNone(ns["known_code"](old, dict(selected, sha256="b"*64)))
+        self.assertIsNone(ns["known_code"](old, dict(selected, id=43)))
+        self.assertIsNone(ns["known_code"](old, dict(selected, size=124)))
+        self.assertEqual(ns["checked_state"](selected, 73, 74, False)["phase"], "available")
+        self.assertEqual(ns["checked_state"](selected, 75, 74, False)["phase"], "current")
+
+    def test_recover_version_from_old_local_apk(self):
+        from unittest.mock import Mock
+        selected = ns["select_release"](self.release(self.asset()))
+        saved = Mock()
+        with patch.dict(ns, read=lambda: {}, save=saved, installed=lambda: 75,
+                        latest=lambda _: selected, token=lambda: "", local_candidate=lambda _: True,
+                        verify=Mock(return_value=74)) as patched:
+            ns["perform"]("check")
+            patched["verify"].assert_called_once()
+        self.assertEqual(saved.call_args.kwargs["code"], 74)
+        self.assertEqual(saved.call_args.kwargs["phase"], "current")
+
+    def test_download_skips_known_older_asset(self):
+        from unittest.mock import Mock
+        selected = ns["select_release"](self.release(self.asset()))
+        saved = Mock()
+        old = dict(selected=selected, phase="current", code=74)
+        with patch.dict(ns, read=lambda: old, save=saved, installed=lambda: 75, download=Mock()) as patched:
+            ns["perform"]("download")
+            patched["download"].assert_not_called()
+        self.assertEqual(saved.call_args.kwargs["phase"], "current")
+
+    def test_notes_plain_text_and_trusted_pr(self):
+        items = ns["notes_items"]("## What's Changed\n* Fix UI by @Xonars in https://github.com/Xonars/dev.omalauncher-another/pull/7\n* Other https://example.org/pull/8")
+        self.assertEqual(items[0]["kind"], "heading")
+        self.assertEqual(items[1], dict(kind="item", text="Fix UI", pr="7"))
+        self.assertEqual(items[2]["pr"], "")
+
 if __name__ == "__main__":
     unittest.main()
