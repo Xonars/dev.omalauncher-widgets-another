@@ -313,7 +313,8 @@ def worker(action,args):
             except BlockingIOError:
                 save(busy=False,error=True,message="Другая операция OMA уже выполняется.")
                 return
-            save(busy=True,error=False,message="Операция: "+action)
+            started=time.monotonic()
+            save(busy=True,error=False,action=action,message="Операция: "+action)
             try:
                 perform(action,args)
                 save(busy=False,error=False)
@@ -322,7 +323,7 @@ def worker(action,args):
             finally:
                 state=read_state()
                 with (CACHE/"history.jsonl").open("a") as log:
-                    log.write(json.dumps(dict(at=int(time.time()),action=action,phase=state.get("phase"),error=state.get("error"),
+                    log.write(json.dumps(dict(at=int(time.time()),duration=int(time.monotonic()-started),action=action,phase=state.get("phase"),error=state.get("error"),
                         sha=(state.get(("test" if action in ("ci","local") or (action=="sign" and args[:1]==["test"]) else "release")+"_candidate") or {}).get("sha"),message=state.get("message")),ensure_ascii=False)+"\n")
 
 if __name__=="__main__":
