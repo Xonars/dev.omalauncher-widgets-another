@@ -1,10 +1,10 @@
 app "OMA · Studio" {
-  meta { owl: 18; version: "1.1.0"; description: "Development and release center for OMA Another"; license: "MIT"; category: "dev" }
+  meta { owl: 18; version: "1.1.1"; description: "Development and release center for OMA Another"; license: "MIT"; category: "dev" }
   title: "OMA · Studio"
   back: view != "Обзор"
   onBack: view = "Обзор"
   icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="40" height="38" rx="5"/><path d="m12 15 8 7-8 7m14 0h10M5 11h38"/></svg>"""
-  requires { pacman: ["python", "git", "github-cli", "bash", "coreutils", "curl", "libarchive", "make", "perl", "jdk25-openjdk", "cmake", "ninja", "glibc", "patch", "sed", "gawk", "grep", "binutils"] }
+  requires { pacman: ["python", "git", "github-cli", "bash", "coreutils", "curl", "libarchive", "make", "perl", "jdk25-openjdk", "cmake", "ninja", "glibc", "patch", "sed", "gawk", "grep", "binutils", "tar", "xz"] }
   let owlUiSpaceXs = 4
   let owlUiSpaceSm = 8
   let owlUiSpaceMd = 12
@@ -167,7 +167,7 @@ def make_metadata(path, version, code, tools):
 
 
 # Studio operation worker. Never installs APKs or switches the working checkout.
-import fcntl, shutil, time, uuid
+import fcntl, shutil, time, uuid, shlex
 from urllib.parse import quote
 CACHE = Path.home() / ".cache/oma-studio"
 CACHE.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -209,11 +209,20 @@ def digest(path):
 
 def command(args, cwd=None, timeout=120, log=False, env=None):
     if log:
+        stage = Path(str(args[1] if args[0] == "bash" and len(args) > 1 else args[0])).name
         with (CACHE / "build.log").open("a") as f:
-            p = subprocess.run(list(map(str,args)), cwd=cwd, stdout=f, stderr=subprocess.STDOUT,
-                               timeout=timeout, env=env, stdin=subprocess.DEVNULL)
-        if p.returncode:
-            raise RuntimeError("Команда завершилась ошибкой. Откройте журнал Studio.")
+            f.write("\n--- " + stage + " ---\n")
+            f.flush()
+            try:
+                p = subprocess.run(list(map(str,args)), cwd=cwd, stdout=f, stderr=subprocess.STDOUT,
+                                   timeout=timeout, env=env, stdin=subprocess.DEVNULL)
+            except subprocess.TimeoutExpired as exc:
+                raise RuntimeError(f"{stage}: превышен лимит {timeout} с. См. журнал.") from exc
+            except OSError as exc:
+                raise RuntimeError(f"{stage}: не удалось запустить команду ({exc.strerror}).") from exc
+            if p.returncode:
+                f.write(f"\n{stage}: exit {p.returncode}\n")
+                raise RuntimeError(f"{stage}: код выхода {p.returncode}. Подробности в журнале сборки.")
         return ""
     p = subprocess.run(list(map(str,args)), cwd=cwd, capture_output=True, text=True,
                        timeout=timeout, env=env, stdin=subprocess.DEVNULL)
@@ -291,12 +300,107 @@ def fetch_apk(candidate):
     verify_raw(raw,candidate)
     return dict(candidate,folder=str(folder),raw=str(raw),raw_sha=digest(raw))
 
+def build_environment(folder, environ=None):
+    """Only the child build environment is changed; never edit selected Git sources."""
+    env = dict(os.environ if environ is None else environ)
+    env.update(GIT_TERMINAL_PROMPT="0", HOST="0")
+    paths = [p for p in env.get("PATH", os.defpath).split(os.pathsep) if p and os.path.isabs(p)]
+    for p in ("/usr/bin", "/bin", "/usr/bin/core_perl", "/usr/bin/vendor_perl", "/usr/bin/site_perl"):
+        if p not in paths:
+            paths.append(p)
+    env["JAVA_HOME"] = env.get("JAVA_HOME") or "/usr/lib/jvm/java-25-openjdk"
+    env["ANDROID_HOME"] = env.get("ANDROID_HOME") or env.get("ANDROID_SDK_ROOT") or str(Path.home() / "android-sdk")
+    env["PATH"] = os.pathsep.join([str(Path(env["JAVA_HOME"]) / "bin"), *paths])
+    if not shutil.which("shasum", path=env["PATH"]):
+        # Compatibility for the two exact SHA-256 usages in the pinned native scripts.
+        # GNU sha256sum implements the same check and fails on any digest mismatch.
+        sha = shutil.which("sha256sum", path=env["PATH"])
+        if not sha:
+            raise RuntimeError("Нет shasum и sha256sum. Требуются perl или coreutils.")
+        bindir = folder / "build-tools"
+        bindir.mkdir(mode=0o700)
+        shim = bindir / "shasum"
+        shim.write_text("#!/bin/sh\n"
+                        "if [ \"$#\" -lt 2 ] || [ \"$1\" != -a ] || [ \"$2\" != 256 ]; then\n"
+                        "  echo 'Studio shasum: only -a 256 is supported' >&2; exit 2\n"
+                        "fi\nshift 2\nexec " + shlex.quote(sha) + ' "$@"\n')
+        shim.chmod(0o700)
+        env["PATH"] = str(bindir) + os.pathsep + env["PATH"]
+    return env
+
+def preflight(work, folder, env):
+    path = env["PATH"]
+    required = ("bash", "git", "curl", "bsdtar", "make", "perl", "patch", "sed",
+                "awk", "grep", "cut", "find", "xargs", "tar", "xz", "shasum", "keytool")
+    missing = [name for name in required if not shutil.which(name, path=path)]
+    errors = ["Нет инструментов: " + ", ".join(missing)] if missing else []
+    java = Path(env["JAVA_HOME"])
+    sdk = Path(env["ANDROID_HOME"])
+    if not os.access(java / "bin/java", os.X_OK) or not os.access(java / "bin/keytool", os.X_OK):
+        errors.append("JDK не найден: " + str(java))
+    elif "keytool" not in missing:
+        try:
+            p = subprocess.run([str(java / "bin/java"), "-version"], env=env, capture_output=True, timeout=15)
+            if p.returncode:
+                errors.append("JDK не запускается: " + str(java))
+        except (OSError, subprocess.SubprocessError):
+            errors.append("JDK не запускается: " + str(java))
+    if not sdk.is_dir():
+        errors.append("SDK не найден: " + str(sdk))
+    for tool in (sdk / "build-tools/37.0.0/aapt2", sdk / "build-tools/37.0.0/apksigner"):
+        if not os.access(tool, os.X_OK):
+            errors.append("Нет инструмента SDK: " + str(tool))
+    proot = work / "scripts/fetch-proot.sh"
+    if not proot.is_file():
+        errors.append("В выбранной ветке нет scripts/fetch-proot.sh")
+    else:
+        match = re.search(r"^NDK_VERSION=([0-9.]+)$", proot.read_text(), re.M)
+        if match:
+            tc = sdk / "ndk" / match[1] / "toolchains/llvm/prebuilt" / ("linux-" + os.uname().machine) / "bin"
+            for name in ("aarch64-linux-android29-clang", "llvm-strip", "llvm-readelf"):
+                if not os.access(tc / name, os.X_OK):
+                    errors.append("Нет инструмента NDK: " + str(tc / name))
+        else:
+            errors.append("Не удалось определить NDK_VERSION выбранной ветки.")
+    free = shutil.disk_usage(folder).free
+    temp_free = shutil.disk_usage(tempfile.gettempdir()).free
+    if min(free, temp_free) < 1024**3:
+        errors.append("Меньше 1 ГиБ свободного места для сборки или временных файлов.")
+    # Test the actual resolved executable with valid AND invalid digests; fail closed.
+    if "shasum" not in missing:
+        try:
+            sample = folder / "sha256-preflight.txt"
+            sample.write_bytes(b"OMA Studio SHA256 preflight")
+            try:
+                good = hashlib.sha256(sample.read_bytes()).hexdigest()
+                def check(value):
+                    return subprocess.run(["shasum", "-a", "256", "-c", "--status"],
+                                          input=f"{value}  {sample}\n", text=True, env=env,
+                                          capture_output=True, timeout=15).returncode
+                printed = subprocess.run(["shasum", "-a", "256", str(sample)], env=env,
+                                         text=True, capture_output=True, timeout=15)
+                if check(good) != 0 or check("0" * 64) == 0 or printed.returncode or not printed.stdout.startswith(good):
+                    errors.append("shasum не прошёл самопроверку SHA-256.")
+            finally:
+                sample.unlink(missing_ok=True)
+        except (OSError, subprocess.SubprocessError):
+            errors.append("Не удалось запустить shasum для проверки SHA-256.")
+    with (CACHE / "build.log").open("a") as log:
+        log.write(f"\n--- Проверка окружения ---\nJDK: {java}\nSDK: {sdk}\n"
+                  f"shasum: {shutil.which('shasum', path=path)}\n"
+                  f"Свободно: {free / 1024**3:.1f} ГиБ; tmp: {temp_free / 1024**3:.1f} ГиБ\n")
+        log.write("\n".join(errors) + "\n" if errors else "Проверка окружения пройдена.\n")
+    if errors:
+        raise RuntimeError("; ".join(errors))
+
 def local_build(candidate):
     folder=new_folder(candidate)
     work=folder/"source"
     save(message="Готовим отдельный Git worktree",folder=str(folder))
     git("worktree","add","--detach",str(work),candidate["sha"])
-    env={**os.environ,"GIT_TERMINAL_PROMPT":"0","HOST":"0"}
+    save(message="Проверяем инструменты, JDK, SDK, NDK и место",worktree=str(work))
+    env=build_environment(folder)
+    preflight(work,folder,env)
     if (PROJECT/"local.properties").is_file():
         shutil.copy2(PROJECT/"local.properties",work/"local.properties")
     save(message="Готовим нативные библиотеки",worktree=str(work))
@@ -305,16 +409,18 @@ def local_build(candidate):
         command(["bash","scripts/fetch-ghostty-vt.sh"],cwd=work,timeout=3600,log=True,env=env)
     # Use a disposable build key, not the owner's distribution key.
     key=folder/"temporary-build.p12"
-    command(["keytool","-genkeypair","-keystore",key,"-storetype","PKCS12","-storepass","android",
+    command([str(Path(env["JAVA_HOME"])/"bin/keytool"),"-genkeypair","-keystore",key,"-storetype","PKCS12","-storepass","android",
              "-keypass","android","-alias","androiddebugkey","-keyalg","RSA","-keysize","2048",
-             "-validity","30","-dname","CN=OMA Studio temporary build"],timeout=120)
+             "-validity","30","-dname","CN=OMA Studio temporary build"],timeout=120,env=env)
     save(message="Собираем APK. Тесты и lint не выполняются.")
-    command(["bash","build-local.sh",":app:assembleFossDebug","-Poma.ciDebugKeystore="+str(key)],
-            cwd=work,timeout=7200,log=True,env=env)
-    raw=folder/"app-foss-debug.apk"
-    shutil.copy2(work/"app/build/outputs/apk/foss/debug/app-foss-debug.apk",raw)
-    verify_raw(raw,candidate)
-    key.unlink(missing_ok=True)
+    try:
+        command(["bash","build-local.sh",":app:assembleFossDebug","-Poma.ciDebugKeystore="+str(key)],
+                cwd=work,timeout=7200,log=True,env=env)
+        raw=folder/"app-foss-debug.apk"
+        shutil.copy2(work/"app/build/outputs/apk/foss/debug/app-foss-debug.apk",raw)
+        verify_raw(raw,candidate)
+    finally:
+        key.unlink(missing_ok=True)
     return dict(candidate,folder=str(folder),raw=str(raw),raw_sha=digest(raw),source="local")
 
 def exact_release(candidate):
@@ -403,6 +509,7 @@ def perform(action,args):
         return
     if action in ("ci","local"):
         candidate=resolve_ref(*args)
+        save(operation_sha=candidate["sha"])
         if action=="ci":
             candidate=select_ci(candidate)
         save(phase="preparing",message="Подготовка тестовой сборки")
@@ -482,7 +589,7 @@ def worker(action,args):
                 save(busy=False,error=True,message="Другая операция OMA уже выполняется.")
                 return
             started=time.monotonic()
-            save(busy=True,error=False,action=action,message="Операция: "+action)
+            save(busy=True,error=False,action=action,operation_sha=None,message="Операция: "+action)
             try:
                 perform(action,args)
                 save(busy=False,error=False)
@@ -492,7 +599,7 @@ def worker(action,args):
                 state=read_state()
                 with (CACHE/"history.jsonl").open("a") as log:
                     log.write(json.dumps(dict(at=int(time.time()),duration=int(time.monotonic()-started),action=action,phase=state.get("phase"),error=state.get("error"),
-                        sha=(state.get(("test" if action in ("ci","local") or (action=="sign" and args[:1]==["test"]) else "release")+"_candidate") or {}).get("sha"),message=state.get("message")),ensure_ascii=False)+"\n")
+                        sha=state.get("operation_sha") if action in ("ci","local") else (state.get(("test" if action=="sign" and args[:1]==["test"] else "release")+"_candidate") or {}).get("sha"),message=state.get("message")),ensure_ascii=False)+"\n")
 
 if __name__=="__main__":
     action=sys.argv[1]
@@ -799,6 +906,7 @@ if __name__ == '__main__':
   let ciMatches = repoOk && ci.ref == selectedRef && ci.sha == repo.full_hash
   let currentTest = testCandidate && repoOk && candidate.sha == repo.full_hash
   let testBusy = busy && (request == "ci" || request == "local" || studio.action == "ci" || studio.action == "local")
+  let testFailed = !busy && studio.error == true && (studio.action == "ci" || studio.action == "local") && (studio.operation_sha == null || studio.operation_sha == repo.full_hash)
   when request != "" && (now - requestedAt >= 5 || (studio.updated ?? 0) >= requestedAt + 1) { request = "" }
   on output { if value != "" && value != "ok" { request = ""; notify("OMA Studio", value) } }
   component OwlRule() {
@@ -910,7 +1018,7 @@ if __name__ == '__main__':
         Box { onTap: url("https://github.com/Xonars/dev.omalauncher-another/actions/runs/" + candidate.run); OwlAction { label: "Открыть CI"; role: "secondary" } }
       }
       if candidate.source == "local" { Text { text: "Локальная сборка: тесты и lint не запускались. Не является релизным артефактом."; color: yellow; font: sans } }
-      if candidate.source == "ci" && candidate.artifact != null { Text { text: "Артефакт успешного CI · проверяется SHA-256"; color: green; font: sans } }
+      if candidate.source == "ci" && candidate.artifact != null { Text { text: ready ? "Артефакт CI · SHA-256 проверена" : "Артефакт CI · SHA-256 будет проверена"; color: ready ? green : muted; font: sans } }
       if ready {
         Text { text: candidate.folder; style: small; color: muted }
         if !signed && !busy {
@@ -960,7 +1068,7 @@ if __name__ == '__main__':
     Column { fill: width; gap: owlUiSpaceMd
       if view == "Обзор" {
         OwlHeading { context: "ПРОЕКТ / ОБЗОР"; label: "OMA Studio" }
-        Text { text: "DEVELOPMENT & RELEASE CENTER / 1.1"; style: small; color: muted }
+        Text { text: "DEVELOPMENT & RELEASE CENTER / 1.1.1"; style: small; color: muted }
         OwlMetric { label: "УСТАНОВЛЕННЫЙ BUILD"; valueText: str(phone.versionCode ?? "—"); tint: foreground }
         OwlDetail { label: "Ветка"; valueText: repo.head ?? "—" }
         OwlDetail { label: "origin/main"; valueText: repo.fork ?? "—" }
@@ -1028,8 +1136,8 @@ if __name__ == '__main__':
         OwlDetail { label: "Ветка"; valueText: selectedRef }
         if repoOk { OwlDetail { label: "Коммит"; valueText: repo.hash }; CiStatus {} }
         OwlStep { label: "Выбран точный коммит"; number: 1; phase: repoOk ? "done" : "pending"; duration: "" }
-        OwlStep { label: "Получение и проверка APK"; number: 2; phase: testBusy ? "running" : currentTest && ready ? "done" : "pending"; duration: "" }
-        OwlStep { label: "Локальная подпись"; number: 3; phase: currentTest && signed ? "done" : "pending"; duration: "" }
+        OwlStep { label: "Получение и проверка APK"; number: 2; phase: testBusy ? "running" : testFailed ? "failed" : currentTest && ready ? "done" : "pending"; duration: "" }
+        OwlStep { label: "Локальная подпись"; number: 3; phase: currentTest && signed && !testBusy && !testFailed ? "done" : "pending"; duration: "" }
         OwlStep { label: "Передача на тестовый телефон (вручную)"; number: 4; phase: "pending"; duration: "" }
         Text { text: "Сборка фиксируется по коммиту. Рабочая копия не переключается. Установка на этот телефон отсутствует."; font: sans; color: muted }
         if canBuild {
@@ -1045,7 +1153,9 @@ if __name__ == '__main__':
             }
           }
         }
+        if testFailed { OwlFeedback { label: "Последняя попытка завершилась ошибкой"; tint: red }; Text { text: studio.message; font: sans; color: red }; Box { onTap: { view = "Журнал"; showLog = true }; OwlAction { label: "Открыть журнал ошибки"; role: "secondary" } } }
         if testCandidate {
+          if testFailed || testBusy { Text { text: "Ниже предыдущий готовый APK, не результат текущей попытки."; font: sans; color: yellow } }
           if !currentTest { Text { text: "Последняя сборка относится к другому коммиту; это не APK текущего выбора."; font: sans; color: yellow } }
           CandidateDetails {}
         }
