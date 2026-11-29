@@ -1,10 +1,10 @@
   let owlUiSpaceXs = 4
   let owlUiSpaceSm = 8
-  let owlUiSpaceMd = 12
+  let owlUiSpaceMd = 10
   let owlUiSpaceLg = 16
   let owlUiSpaceXl = 24
   let owlUiTextBody = 14
-  let owlUiTextTitle = 24
+  let owlUiTextTitle = 20
   let owlUiTouchMin = 48
   let owlUiMarkerWidth = 3
   let owlUiRuleWidth = 1

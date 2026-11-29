@@ -1,17 +1,17 @@
 app "OMA · Studio" {
-  meta { owl: 18; version: "1.1.1"; description: "Development and release center for OMA Another"; license: "MIT"; category: "dev" }
+  meta { owl: 18; version: "1.2.0"; description: "Development and release center for OMA Another"; license: "MIT"; category: "dev" }
   title: "OMA · Studio"
   back: view != "Обзор"
-  onBack: view = "Обзор"
+  onBack: { view = "Обзор"; confirm = ""; showDetails = false; showSteps = false; newBuild = false }
   icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="40" height="38" rx="5"/><path d="m12 15 8 7-8 7m14 0h10M5 11h38"/></svg>"""
   requires { pacman: ["python", "git", "github-cli", "bash", "coreutils", "curl", "libarchive", "make", "perl", "jdk25-openjdk", "cmake", "ninja", "glibc", "patch", "sed", "gawk", "grep", "binutils", "tar", "xz"] }
   let owlUiSpaceXs = 4
   let owlUiSpaceSm = 8
-  let owlUiSpaceMd = 12
+  let owlUiSpaceMd = 10
   let owlUiSpaceLg = 16
   let owlUiSpaceXl = 24
   let owlUiTextBody = 14
-  let owlUiTextTitle = 24
+  let owlUiTextTitle = 20
   let owlUiTouchMin = 48
   let owlUiMarkerWidth = 3
   let owlUiRuleWidth = 1
@@ -589,7 +589,7 @@ def worker(action,args):
                 save(busy=False,error=True,message="Другая операция OMA уже выполняется.")
                 return
             started=time.monotonic()
-            save(busy=True,error=False,action=action,operation_sha=None,message="Операция: "+action)
+            save(busy=True,error=False,action=action,operation_sha=None,started_at=int(time.time()),message="Операция: "+action)
             try:
                 perform(action,args)
                 save(busy=False,error=False)
@@ -716,7 +716,7 @@ def history_rows():
             rows.append(row)
         except (ValueError, KeyError, TypeError, OSError, OverflowError):
             continue
-    return {'rows': rows, 'count': len(rows), 'build_count': sum(x.get('action') in ('ci', 'local') for x in rows)}
+    return {'rows': rows, 'count': len(rows), 'build_count': sum(x.get('action') in ('ci', 'local') for x in rows), 'error_count': sum(x.get('error') is True for x in rows)}
 
 def ci_preview(ref):
     # Display only; worker independently repeats authoritative checks.
@@ -771,7 +771,7 @@ def dashboard(ref):
         raise RuntimeError('Ветка не найдена. Выберите существующую ветку.')
     base = 'upstream/main'
     result = dict(ref=ref, sync=sync_state(), head=git('branch', '--show-current'),
-                  dirty=git('status', '--porcelain'), hash=git('rev-parse', '--short', ref),
+                  dirty=git('status', '--porcelain'), head_hash=git('rev-parse', '--short', 'HEAD'), hash=git('rev-parse', '--short', ref),
                   upstream=git('rev-parse', '--short', base), fork=git('rev-parse', '--short', 'origin/main'),
                   fork_url='https://github.com/Xonars/dev.omalauncher-another', branches=[])
     result.update(counts(base, 'origin/main'))
@@ -812,13 +812,16 @@ def write_snapshot(path, data):
 def cached_dashboard(ref):
     global DEADLINE
     key = hashlib.sha256(ref.encode()).hexdigest()
-    path = CACHE / ("studio-v11-snapshot-" + key + ".json")
-    with (CACHE / ("studio-v11-snapshot-" + key + ".lock")).open("w") as lock:
+    path = CACHE / ("studio-v12-snapshot-" + key + ".json")
+    with (CACHE / ("studio-v12-snapshot-" + key + ".lock")).open("w") as lock:
         old = read_snapshot(path)
         snapshot = old.get("data") or {}
         def response(warning="", refreshing=False):
+            sync = sync_state()
+            at = sync.get('origin', 0)
+            label = 'GitHub: ' + datetime.fromtimestamp(at).strftime('%d.%m %H:%M') if at else 'GitHub ещё не обновлялся'
             if snapshot.get("ref") == ref:
-                return dict(snapshot, sync=sync_state(), stale=bool(warning or refreshing),
+                return dict(snapshot, sync=sync, sync_label=label, stale=bool(warning or refreshing),
                             refresh_error=warning, refreshing=refreshing,
                             snapshot_at=old.get("success", 0))
             return dict(ref=ref, error=warning or "Читаем репозиторий…", sync=sync_state(), refreshing=refreshing)
@@ -892,6 +895,11 @@ if __name__ == '__main__':
   state showCommits = false
   state showLog = false
   state upstreamGroup = "Все"
+  state showDetails = false
+  state newBuild = false
+  state showSteps = false
+  state historyFilter = "Все"
+  state showUpstreamFilters = false
   let nav = ["Обзор", "Разработка", "Сборки", "Upstream", "Релизы", "Журнал"]
   let wide = (screenWidth ?? 360) >= owlUiBreakpointMedium
   let busy = studio.busy == true || request != ""
@@ -905,6 +913,10 @@ if __name__ == '__main__':
   let canBuild = repoOk && repo.full_hash != null && !startsWith(selectedRef, "upstream/") && !busy
   let ciMatches = repoOk && ci.ref == selectedRef && ci.sha == repo.full_hash
   let currentTest = testCandidate && repoOk && candidate.sha == repo.full_hash
+  let ciAvailable = ciMatches && ci.status == "available"
+  let ciMayTry = !ciMatches || ci.status == "unknown" || ciAvailable
+  let currentReady = currentTest && ready
+  let elapsed = str(now >= (studio.started_at ?? now) ? now - (studio.started_at ?? now) : 0) + " с"
   let testBusy = busy && (request == "ci" || request == "local" || studio.action == "ci" || studio.action == "local")
   let testFailed = !busy && studio.error == true && (studio.action == "ci" || studio.action == "local") && (studio.operation_sha == null || studio.operation_sha == repo.full_hash)
   when request != "" && (now - requestedAt >= 5 || (studio.updated ?? 0) >= requestedAt + 1) { request = "" }
@@ -913,7 +925,7 @@ if __name__ == '__main__':
     Spacer { height: owlUiRuleWidth; fill: width; background: alpha(muted, 0.35) }
   }
   component OwlHeading(context, label) {
-    Column { fill: width; gap: 5
+    Column { fill: width; gap: 3
       Text { text: context; font: mono; fontSize: 11; color: accent }
       Text { font: sans; text: label; fontSize: owlUiTextTitle; bold: true; color: foreground }
       OwlRule {}
@@ -981,7 +993,7 @@ if __name__ == '__main__':
   }
   component OwlMetric(label, valueText, tint) {
     Column { fill: width; gap: 4
-      Text { text: valueText; font: mono; fontSize: 28; color: tint }
+      Text { text: valueText; font: mono; fontSize: 23; color: tint }
       Text { text: label; font: sans; fontSize: 12; color: muted }
     }
   }
@@ -1010,94 +1022,133 @@ if __name__ == '__main__':
       Text { text: content; font: mono; fontSize: 12; maxLines: 100 }
     }
   }
+  component StudioNav(name) {
+    Column { fill: width; height: 52; gap: 2; background: view == name ? alpha(accent, 0.10) : background
+      Box { fill: width; height: 25; align: center
+        Text { text: name == "Обзор" ? "⌂" : name == "Разработка" ? "⑂" : name == "Сборки" ? "▣" : name == "Upstream" ? "↥" : name == "Релизы" ? "◇" : "≡"; font: sans; fontSize: 20; color: view == name ? accent : muted; align: center }
+      }
+      Text { text: name == "Разработка" ? "Git" : name == "Сборки" ? "APK" : name == "Upstream" ? "Синхр." : name; font: sans; fontSize: 10; color: view == name ? accent : foreground; align: center; fill: width; maxLines: 1 }
+      Spacer { fill: width; height: 3; background: view == name ? accent : alpha(muted, 0) }
+    }
+  }
+  component StudioLink(label) {
+    Row { fill: width; height: 44; align: center; gap: 6
+      Text { text: label; font: sans; color: accent; weight: 1; fontSize: 13 }
+      Text { text: "›"; font: sans; color: muted; fontSize: 18 }
+    }
+  }
+  component ActiveOperation() {
+    if busy {
+      Column { fill: width; gap: 4; padding: 8; background: surface
+        Text { text: studio.message ?? "Начинаем операцию…"; font: sans; color: accent; bold: true }
+        if studio.busy == true && studio.started_at != null { Text { text: "Выполняется · " + elapsed; style: small; color: muted } }
+        Box { onTap: { view = "Журнал"; showLog = true }; StudioLink { label: "Открыть журнал" } }
+      }
+    }
+  }
+  component SignAction() {
+    if ready && !signed && !busy {
+      Box { onTap: terminal("python -c ${sh(studioHelper)} sign ${sh(candidate.kind)} ${sh(candidate.raw_sha)}", "OMA Studio · подпись"); OwlAction { label: "Подписать APK"; role: "primary" } }
+      Text { text: "Откроется терминал для пароля ключа."; font: sans; fontSize: 12; color: muted }
+    }
+  }
   component CandidateDetails() {
     if candidate.sha != null {
-      OwlDetail { label: "Коммит"; valueText: candidate.sha }
-      OwlDetail { label: "Версия"; valueText: candidate.version + " / " + str(candidate.code) }
-      if candidate.run != null {
-        Box { onTap: url("https://github.com/Xonars/dev.omalauncher-another/actions/runs/" + candidate.run); OwlAction { label: "Открыть CI"; role: "secondary" } }
-      }
-      if candidate.source == "local" { Text { text: "Локальная сборка: тесты и lint не запускались. Не является релизным артефактом."; color: yellow; font: sans } }
-      if candidate.source == "ci" && candidate.artifact != null { Text { text: ready ? "Артефакт CI · SHA-256 проверена" : "Артефакт CI · SHA-256 будет проверена"; color: ready ? green : muted; font: sans } }
-      if ready {
-        Text { text: candidate.folder; style: small; color: muted }
-        if !signed && !busy {
-          Text { text: "Подпись выполняется в локальном терминале с вводом пароля. Команда готова; копировать её не нужно."; font: sans; color: muted }
-          Box { onTap: terminal("python -c ${sh(studioHelper)} sign ${sh(candidate.kind)} ${sh(candidate.raw_sha)}", "OMA Studio · подпись"); OwlAction { label: "Подписать APK"; role: "primary" } }
+      Column { fill: width; gap: 5; padding: 8; background: surface
+        Text { text: (candidate.source == "local" ? "Локальная сборка" : "Артефакт CI") + " · " + candidate.version + " / " + str(candidate.code); font: sans; bold: true }
+        Text { text: sub(candidate.sha, 0, 8) + (signed ? " · Подпись проверена" : ready ? " · APK проверен" : ""); style: small; color: signed || ready ? green : muted }
+        if candidate.source == "local" { Text { text: "Только для тестов. Lint и тесты не запускались."; font: sans; fontSize: 12; color: yellow } }
+        if candidate.source == "ci" && candidate.artifact != null && ready { Text { text: "SHA-256 артефакта проверена"; font: sans; fontSize: 12; color: green } }
+        Box { onTap: showDetails = !showDetails; StudioLink { label: showDetails ? "Скрыть сведения" : "Сведения об APK" } }
+        if showDetails {
+          Text { text: candidate.sha; style: small; color: muted }
+          if candidate.folder != null { Text { text: candidate.folder; style: small; color: muted } }
+          if signed { Text { text: candidate.signed; style: small } }
+          if candidate.run != null { Box { onTap: url("https://github.com/Xonars/dev.omalauncher-another/actions/runs/" + candidate.run); StudioLink { label: "Результат CI" } } }
         }
-      }
-      if signed {
-        OwlFeedback { label: "Подпись и APK проверены"; tint: green }
-        Text { text: candidate.signed; style: small }
-        Box { onTap: copy(candidate.signed); OwlAction { label: "Копировать путь APK"; role: "secondary" } }
-        Text { text: "Передайте APK на отдельный тестовый телефон. Studio не заменяет лаунчер на этом устройстве."; font: sans; color: muted }
       }
     }
   }
   component StudioBranch(name, hash, subject, date) {
-    Column { fill: width; gap: 4; padding: 8; background: name == selectedRef ? surface : background; onTap: { selectedRef = name; confirm = ""; showCommits = false }
+    Column { fill: width; gap: 4; padding: 5; background: name == selectedRef ? surface : background; onTap: { selectedRef = name; confirm = ""; showCommits = false; newBuild = false; showDetails = false }
       Text { text: name; color: name == selectedRef ? accent : foreground; bold: true; font: sans }
       Text { text: hash + " · " + date; style: small; color: muted }
-      Text { text: subject; font: sans; maxLines: 2 }
+      Text { text: subject; font: sans; fontSize: 12; maxLines: 2 }
       OwlRule {}
     }
   }
   component CiStatus() {
     if ciMatches {
       Text { text: ci.label; font: sans; color: ci.status == "available" ? green : ci.status == "failed" ? red : muted }
-      if ci.run != null { Box { onTap: url("https://github.com/Xonars/dev.omalauncher-another/actions/runs/" + ci.run); OwlAction { label: "Открыть CI"; role: "secondary" } } }
+      if ci.run != null { Box { onTap: url("https://github.com/Xonars/dev.omalauncher-another/actions/runs/" + ci.run); StudioLink { label: "Открыть CI" } } }
     } else { Text { text: "Проверяем CI выбранного коммита…"; font: sans; color: muted } }
   }
   component HistoryRows(buildOnly) {
-    if history.rows == null || history.count == 0 || (buildOnly && history.build_count == 0) { Text { text: "Операций пока нет."; font: sans; color: muted } }
+    if history.rows == null || history.count == 0 || ((buildOnly || historyFilter == "Сборки") && history.build_count == 0) || (historyFilter == "Ошибки" && history.error_count == 0) { Text { text: "Нет операций по этому фильтру."; font: sans; color: muted } }
     for entry in history.rows ?? [] {
-      if !buildOnly || entry.action == "ci" || entry.action == "local" {
-        Column { fill: width; gap: 4; padding: 8; background: surface
+      if (!buildOnly || entry.action == "ci" || entry.action == "local") && (historyFilter == "Все" || (historyFilter == "Ошибки" && entry.error == true) || (historyFilter == "Сборки" && (entry.action == "ci" || entry.action == "local"))) {
+        Column { fill: width; gap: 4; padding: 6; background: surface
           Row { fill: width; gap: 8
-            Text { text: entry.action == "ci" ? "APK из CI" : entry.action == "local" ? "Локальная сборка" : entry.action == "check" ? "Проверка main" : entry.action; font: sans; weight: 1; bold: true }
+            Text { text: entry.action == "ci" ? "APK из CI" : entry.action == "local" ? "Локальная сборка" : entry.action == "check" ? "Проверка main" : entry.action == "sign" ? "Подпись APK" : entry.action == "download" ? "Скачивание релиза" : entry.action == "tested" ? "Приёмка APK" : entry.action == "draft" ? "Черновик релиза" : entry.action == "publish" ? "Публикация" : entry.action; font: sans; weight: 1; bold: true }
             Text { text: entry.error == true ? "Ошибка" : "Готово"; font: sans; color: entry.error == true ? red : green }
           }
           Text { text: entry.date + " · " + entry.duration_text; style: small; color: muted }
-          Text { text: entry.message ?? "—"; font: sans; maxLines: 4 }
-          if entry.sha != null { Text { text: entry.sha; style: small; color: muted } }
+          if entry.error == true { Text { text: entry.message ?? "—"; font: sans; fontSize: 12; maxLines: 4 } }
+          if entry.sha != null { Text { text: sub(entry.sha, 0, 8); style: small; color: muted } }
         }
       }
     }
   }
   component StudioContent() {
-    Column { fill: width; gap: owlUiSpaceMd
+    Column { fill: width; gap: owlUiSpaceSm
       if view == "Обзор" {
-        OwlHeading { context: "ПРОЕКТ / ОБЗОР"; label: "OMA Studio" }
-        Text { text: "DEVELOPMENT & RELEASE CENTER / 1.1.1"; style: small; color: muted }
-        OwlMetric { label: "УСТАНОВЛЕННЫЙ BUILD"; valueText: str(phone.versionCode ?? "—"); tint: foreground }
-        OwlDetail { label: "Ветка"; valueText: repo.head ?? "—" }
-        OwlDetail { label: "origin/main"; valueText: repo.fork ?? "—" }
-        if repoOk && repo.dirty != "" { OwlFeedback { label: "Есть локальные изменения"; tint: yellow } }
+        Row { fill: width; align: center; gap: 8
+          Text { text: "OMA Another"; font: sans; fontSize: 22; bold: true; weight: 1 }
+          Text { text: "Studio 1.2"; style: small; color: muted }
+        }
+        Column { fill: width; background: surface; padding: 10; gap: 5
+          Row { fill: width; align: center
+            Text { text: "На телефоне"; font: sans; weight: 1; color: muted }
+            Text { text: "Build " + str(phone.versionCode ?? "—"); font: sans; bold: true; color: accent }
+          }
+          Row { fill: width; align: center
+            Text { text: "Рабочая копия: " + (repo.head ?? "—"); font: sans; fontSize: 12; weight: 1 }
+            Text { text: repo.head_hash ?? "—"; style: small; color: muted }
+          }
+          Row { fill: width; align: center
+            Text { text: "GitHub main"; font: sans; fontSize: 12; weight: 1 }
+            Text { text: repo.fork ?? "—"; style: small; color: accent }
+          }
+          if repoOk {
+            if repo.published.behind > 0 { Text { text: "Рабочая копия отстаёт: " + str(repo.published.behind) + " комм."; font: sans; fontSize: 12; color: yellow } }
+            if repo.published.ahead > 0 { Text { text: "Локальных коммитов вне origin/main: " + str(repo.published.ahead); font: sans; fontSize: 12; color: muted } }
+            if repo.dirty != "" { Text { text: "Есть незакоммиченные изменения"; font: sans; fontSize: 12; color: yellow } }
+          }
+          Text { text: repo.sync_label ?? "Сведения Git ещё не обновлены"; font: sans; fontSize: 11; color: muted }
+          if !busy { Box { onTap: syncOutput = run("python -c ${sh(repoHelper)} --fetch"); StudioLink { label: "Обновить Git" } } }
+        }
         if repoOk {
-          Grid { columns: 2; gap: owlUiSpaceSm
-            Column { padding: 8; background: surface; OwlMetric { label: "НОВЫХ UPSTREAM"; valueText: str(repo.behind); tint: accent } }
-            Column { padding: 8; background: surface; OwlMetric { label: "СВОИХ КОММИТОВ"; valueText: str(repo.ahead); tint: foreground } }
+          Grid { columns: 2; gap: 6
+            Column { padding: 8; background: surface; onTap: { view = "Upstream"; confirm = "" }; OwlMetric { label: "Новых upstream"; valueText: str(repo.behind); tint: accent } }
+            Column { padding: 8; background: surface; OwlMetric { label: "Своих коммитов"; valueText: str(repo.ahead); tint: foreground } }
           }
         }
-        Text { text: "РАБОЧИЕ ОПЕРАЦИИ"; style: small; color: accent }
-        Box { onTap: { view = "Разработка"; confirm = "" }; OwlAction { label: "Тестирование ветки"; role: "primary" } }
-        Text { text: "Выбрать коммит, проверить CI и получить APK."; font: sans; color: muted }
-        Box { onTap: { view = "Upstream"; confirm = "" }; OwlAction { label: "Синхронизация upstream"; role: "secondary" } }
-        if !busy { Box { onTap: syncOutput = run("python -c ${sh(repoHelper)} --fetch"); OwlAction { label: "Обновить сведения Git"; role: "secondary" } } }
-        Box { onTap: view = "Релизы"; OwlAction { label: "Подготовить выпуск"; role: "secondary" } }
-        Text { text: "Рабочая версия остаётся на основном телефоне. Тестовые APK предназначены для отдельного устройства. Обновления получает OMA Update."; font: sans; color: muted }
+        ActiveOperation {}
+        if studio.test_candidate.raw != null {
+          Box { onTap: { view = "Сборки"; confirm = ""; newBuild = false; showDetails = false }; OwlAction { label: "Последний тестовый APK"; role: "primary" } }
+          Box { onTap: { view = "Разработка"; confirm = "" }; StudioLink { label: "Выбрать другую ветку" } } 
+        } else { Box { onTap: { view = "Разработка"; confirm = "" }; OwlAction { label: "Подготовить тестовый APK"; role: "primary" } } }
+        Box { onTap: { view = "Релизы"; confirm = ""; showSteps = false }; StudioLink { label: "Подготовить стабильный выпуск" } }
+        Text { text: "Studio не устанавливает тестовые APK на этот телефон."; font: sans; fontSize: 12; color: muted }
       }
       if view == "Разработка" {
         OwlHeading { context: "GIT / РАЗРАБОТКА"; label: "Ветки и коммиты" }
-        OwlDetail { label: "Выбрано"; valueText: selectedRef }
+        Text { text: selectedRef; font: sans; bold: true; color: accent }
         if repoOk {
-          OwlDetail { label: "Коммит"; valueText: repo.hash }
-          if repo.dirty != "" { Text { text: "Незакоммиченные изменения не входят в сборку."; color: yellow; font: sans } }
-          OwlDetail { label: "Впереди main"; valueText: str(repo.selected.ahead) }
-          OwlDetail { label: "Позади main"; valueText: str(repo.selected.behind) }
+          Text { text: repo.hash + " · +" + str(repo.selected.ahead) + " / −" + str(repo.selected.behind) + " к origin/main"; style: small; color: muted }
           CiStatus {}
-          if canBuild { Box { onTap: { view = "Сборки"; confirm = "" }; OwlAction { label: "Подготовить APK этой ветки"; role: "primary" } } }
-          if !busy { Box { onTap: syncOutput = run("python -c ${sh(repoHelper)} --fetch"); OwlAction { label: "Обновить ветки GitHub"; role: "secondary" } } }
+          if canBuild { Box { onTap: { view = "Сборки"; confirm = "" }; OwlAction { label: "Подготовить APK"; role: "primary" } } }
+          if !busy { Box { onTap: syncOutput = run("python -c ${sh(repoHelper)} --fetch"); StudioLink { label: "Обновить ветки" } } }
           Input { text: branchQuery; placeholder: "Начало имени ветки…"; onChange: branchQuery = value }
           Text { text: "ОСНОВНЫЕ ВЕТКИ"; style: small; color: accent }
           for branch in repo.branches ?? [] {
@@ -1109,7 +1160,7 @@ if __name__ == '__main__':
               StudioBranch { name: branch.name; hash: branch.hash; subject: branch.subject; date: branch.date }
             }
           }
-          Box { onTap: showMerged = !showMerged; OwlAction { label: showMerged ? "Скрыть слитые ветки" : "Показать слитые ветки"; role: "secondary" } }
+          Box { onTap: showMerged = !showMerged; StudioLink { label: showMerged ? "Скрыть слитые ветки" : "Показать слитые ветки" } }
           if showMerged {
             for branch in repo.branches ?? [] {
               if branch.name != "main" && branch.name != "origin/main" && branch.merged == true && (branchQuery == "" || startsWith(branch.name, branchQuery) || startsWith(branch.name, "origin/" + branchQuery)) {
@@ -1117,7 +1168,7 @@ if __name__ == '__main__':
               }
             }
           }
-          Box { onTap: showCommits = !showCommits; OwlAction { label: showCommits ? "Скрыть коммиты" : "Последние коммиты"; role: "secondary" } }
+          Box { onTap: showCommits = !showCommits; StudioLink { label: showCommits ? "Скрыть коммиты" : "Последние коммиты" } }
           if showCommits {
             for commit in repo.recent ?? [] {
               Column { fill: width; gap: 4; onTap: url("https://github.com/Xonars/dev.omalauncher-another/commit/" + commit.hash)
@@ -1129,52 +1180,73 @@ if __name__ == '__main__':
           }
         } else { Text { text: repo.error ?? "Получаем сведения Git…"; color: muted } }
         if !repoOk && !busy { Box { onTap: syncOutput = run("python -c ${sh(repoHelper)} --fetch"); OwlAction { label: "Получить ветки GitHub"; role: "secondary" } } }
-        Box { onTap: url("https://github.com/Xonars/dev.omalauncher-another/pulls"); OwlAction { label: "Pull Requests"; role: "secondary" } }
+        Box { onTap: url("https://github.com/Xonars/dev.omalauncher-another/pulls"); StudioLink { label: "Pull Requests" } }
       }
       if view == "Сборки" {
-        OwlHeading { context: "РАЗРАБОТКА / СБОРКИ"; label: "Тестовая сборка" }
-        OwlDetail { label: "Ветка"; valueText: selectedRef }
-        if repoOk { OwlDetail { label: "Коммит"; valueText: repo.hash }; CiStatus {} }
-        OwlStep { label: "Выбран точный коммит"; number: 1; phase: repoOk ? "done" : "pending"; duration: "" }
-        OwlStep { label: "Получение и проверка APK"; number: 2; phase: testBusy ? "running" : testFailed ? "failed" : currentTest && ready ? "done" : "pending"; duration: "" }
-        OwlStep { label: "Локальная подпись"; number: 3; phase: currentTest && signed && !testBusy && !testFailed ? "done" : "pending"; duration: "" }
-        OwlStep { label: "Передача на тестовый телефон (вручную)"; number: 4; phase: "pending"; duration: "" }
-        Text { text: "Сборка фиксируется по коммиту. Рабочая копия не переключается. Установка на этот телефон отсутствует."; font: sans; color: muted }
-        if canBuild {
-          if confirm == "" {
-            if !ciMatches || ci.status == "unknown" || ci.status == "available" { Box { onTap: confirm = "ci"; OwlAction { label: "Получить APK из CI"; role: "primary" } } }
-            else { Text { text: "APK из CI сейчас недоступен."; font: sans; color: muted } }
-            Box { onTap: confirm = "local"; OwlAction { label: "Собрать локально"; role: "secondary" } }
-          } else if confirm == "ci" || confirm == "local" {
-            OwlDialogHeading { label: "Подготовить тестовый APK?"; description: confirm == "local" ? "Будут выполнены скрипты выбранной доверенной ветки в отдельном worktree. Linux не изолирует их от локальных файлов. Тесты и lint остаются в CI." : "Будет загружен артефакт успешного CI для выбранного коммита." }
-            Grid { columns: 2; gap: owlUiSpaceSm
+        OwlHeading { context: "ТЕСТОВЫЙ APK"; label: testBusy ? "Подготовка APK" : testFailed ? "Ошибка сборки" : currentReady && !newBuild ? (signed ? "APK готов к передаче" : "APK готов к подписи") : "Новая сборка" }
+        Row { fill: width; align: center; gap: 6
+          Text { text: selectedRef; font: sans; color: accent; bold: true; weight: 1 }
+          Text { text: repoOk ? repo.hash : "—"; style: small; color: muted }
+        }
+        if repoOk && ciMatches { Text { text: ci.label; font: sans; fontSize: 12; color: ciAvailable ? green : ci.status == "failed" ? red : muted } }
+        ActiveOperation {}
+        if testFailed {
+          Text { text: studio.message; font: sans; color: red }
+          Box { onTap: { view = "Журнал"; showLog = true }; StudioLink { label: "Открыть журнал ошибки" } }
+        }
+        if !busy {
+          if confirm == "ci" || confirm == "local" {
+            OwlDialogHeading { label: confirm == "local" ? "Собрать локально?" : "Скачать APK из CI?"; description: confirm == "local" ? "Только доверенная ветка. Отдельный worktree не является песочницей. Тесты и lint остаются в CI." : "Загрузить и проверить артефакт выбранного коммита." }
+            Grid { columns: 2; gap: 6
               Box { onTap: confirm = ""; OwlAction { label: "Отмена"; role: "secondary" } }
-              Box { onTap: { request = confirm; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} ${sh(confirm)} ${sh(selectedRef)} ${sh(repo.full_hash)}"); confirm = "" }; OwlAction { label: "Начать"; role: "primary" } }
+              if canBuild { Box { onTap: { request = confirm; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} ${sh(confirm)} ${sh(selectedRef)} ${sh(repo.full_hash)}"); confirm = ""; newBuild = false }; OwlAction { label: "Начать"; role: "primary" } } }
             }
-          }
+          } else if currentReady && !newBuild && !testFailed {
+            if signed {
+              Box { onTap: copy(candidate.signed); OwlAction { label: "Копировать путь APK"; role: "primary" } }
+              Text { text: "Передайте подписанный APK на отдельное устройство."; font: sans; fontSize: 12; color: muted }
+            } else { SignAction {} }
+            CandidateDetails {}
+            Box { onTap: newBuild = true; StudioLink { label: "Подготовить другую сборку" } }
+          } else if canBuild {
+            if ciMayTry { Box { onTap: confirm = "ci"; OwlAction { label: "Получить APK из CI"; role: "primary" } } }
+            Box { onTap: confirm = "local"; OwlAction { label: "Собрать локально"; role: ciMayTry ? "secondary" : "primary" } }
+            if currentReady && newBuild && !testFailed { Box { onTap: newBuild = false; StudioLink { label: "Вернуться к готовому APK" } } }
+          } else { Text { text: "Ожидаем актуальные сведения о коммите."; font: sans; color: muted } }
+          if confirm == "" { Box { onTap: { view = "Разработка"; showDetails = false }; StudioLink { label: "Выбрать ветку" } } }
         }
-        if testFailed { OwlFeedback { label: "Последняя попытка завершилась ошибкой"; tint: red }; Text { text: studio.message; font: sans; color: red }; Box { onTap: { view = "Журнал"; showLog = true }; OwlAction { label: "Открыть журнал ошибки"; role: "secondary" } } }
-        if testCandidate {
-          if testFailed || testBusy { Text { text: "Ниже предыдущий готовый APK, не результат текущей попытки."; font: sans; color: yellow } }
-          if !currentTest { Text { text: "Последняя сборка относится к другому коммиту; это не APK текущего выбора."; font: sans; color: yellow } }
+        if testCandidate && (testFailed || testBusy || !currentTest || newBuild) {
+          Text { text: "Предыдущий APK (не результат текущей попытки)"; font: sans; fontSize: 12; color: yellow }
           CandidateDetails {}
+          if signed && !busy { Box { onTap: copy(candidate.signed); StudioLink { label: "Копировать путь предыдущего APK" } } }
+          if !signed && !busy && (!currentTest || testFailed) { SignAction {} }
         }
-        OwlHeading { context: "ИСТОРИЯ / СБОРКИ"; label: "Последние операции" }
-        HistoryRows { buildOnly: true }
+        Box { onTap: showSteps = !showSteps; StudioLink { label: showSteps ? "Скрыть этапы" : "Этапы подготовки" } }
+        if showSteps {
+          OwlStep { label: "Точный коммит"; number: 1; phase: repoOk ? "done" : "pending"; duration: "" }
+          OwlStep { label: "Получение и проверка APK"; number: 2; phase: testBusy ? "running" : testFailed ? "failed" : currentReady ? "done" : "pending"; duration: "" }
+          OwlStep { label: "Локальная подпись"; number: 3; phase: currentReady && signed && !testBusy && !testFailed ? "done" : "pending"; duration: "" }
+          OwlStep { label: "Передача вручную"; number: 4; phase: "pending"; duration: "" }
+        }
+        Box { onTap: { view = "Журнал"; historyFilter = "Сборки" }; StudioLink { label: "История сборок" } }
+        Text { text: "Рабочая копия не переключается. Установка на этом телефоне не выполняется."; font: sans; fontSize: 11; color: muted }
       }
       if view == "Upstream" {
         OwlHeading { context: "GIT / UPSTREAM"; label: "Синхронизация" }
-        OwlDetail { label: "Форк"; valueText: repo.fork ?? "—" }
-        OwlDetail { label: "Upstream"; valueText: repo.upstream ?? "—" }
+        Text { text: (repo.fork ?? "—") + " ↔ " + (repo.upstream ?? "—"); style: small; color: muted }
+        if !busy { Box { onTap: syncOutput = run("python -c ${sh(repoHelper)} --fetch"); StudioLink { label: "Обновить сведения" } } }
         if repoOk {
-          OwlDetail { label: "Своих коммитов"; valueText: str(repo.ahead) }
-          OwlDetail { label: "Не включено"; valueText: str(repo.behind) }
-          Text { text: "origin/main ↔ upstream/main. Категории по сообщениям коммитов."; font: sans; color: muted }
-          Grid { columns: 2; gap: 4
-            for group in ["Все", "Релизы", "OWL и виджеты", "Терминал и Linux", "Интерфейс", "Прочее"] {
-              Box { onTap: upstreamGroup = group; OwlChoice { label: group; active: upstreamGroup == group } }
-            }
+          Grid { columns: 2; gap: 6
+            Column { padding: 8; background: surface; OwlMetric { label: "Новых коммитов"; valueText: str(repo.behind); tint: accent } }
+            Column { padding: 8; background: surface; OwlMetric { label: "Своих коммитов"; valueText: str(repo.ahead); tint: foreground } }
           }
+          Box { onTap: showUpstreamFilters = !showUpstreamFilters; StudioLink { label: "Категория: " + upstreamGroup } }
+          Text { text: "origin/main ↔ upstream/main. Категории по сообщениям коммитов."; font: sans; color: muted }
+          if showUpstreamFilters { Grid { columns: 2; gap: 4
+            for group in ["Все", "Релизы", "OWL и виджеты", "Терминал и Linux", "Интерфейс", "Прочее"] {
+              Box { onTap: { upstreamGroup = group; showUpstreamFilters = false }; OwlChoice { label: group; active: upstreamGroup == group } }
+            }
+          } }
           for commit in repo.incoming ?? [] {
             if upstreamGroup == "Все" || upstreamGroup == commit.category {
               Column { fill: width; gap: 4; padding: 6; onTap: url("https://github.com/SimonSchubert/omalauncher/commit/" + commit.hash)
@@ -1186,31 +1258,26 @@ if __name__ == '__main__':
           }
         }
         if !busy {
-          Box { onTap: syncOutput = run("python -c ${sh(repoHelper)} --fetch"); OwlAction { label: "Обновить сведения"; role: "secondary" } }
           Box { onTap: ask("Проверь репозиторий /root/dev.omalauncher-another, рабочие копии и upstream/main. Подготовь план синхронизации без изменения файлов, merge, push или сборки. Сохрани функции Another.", "codex"); OwlAction { label: "Диагностика Codex"; role: "secondary" } }
         }
         Box { onTap: url("https://github.com/SimonSchubert/omalauncher"); OwlAction { label: "Открыть upstream"; role: "secondary" } }
       }
       if view == "Релизы" {
         OwlHeading { context: "СОПРОВОЖДЕНИЕ / РЕЛИЗ"; label: "Стабильный выпуск" }
-        Text { text: "Только точный main и успешный push CI. Тестовые и локальные сборки не публикуются."; font: sans; color: muted }
-        OwlStep { label: "main и версия"; number: 1; phase: releaseCandidate ? "done" : "pending"; duration: "" }
-        OwlStep { label: "Успешный push CI и артефакт"; number: 2; phase: releaseCandidate && (candidate.phase == "available" || candidate.published == true) ? "done" : "pending"; duration: "" }
-        OwlStep { label: "Скачать и проверить APK"; number: 3; phase: ready ? "done" : "pending"; duration: "" }
-        OwlStep { label: "Локальная подпись"; number: 4; phase: signed ? "done" : "pending"; duration: "" }
-        OwlStep { label: "Ручная приёмка"; number: 5; phase: accepted ? "done" : "pending"; duration: "" }
-        OwlStep { label: "Черновик и проверка файлов"; number: 6; phase: candidate.draft_id != null ? "done" : "pending"; duration: "" }
-        OwlStep { label: "Публикация"; number: 7; phase: candidate.published == true ? "done" : "pending"; duration: "" }
-        if !busy { Box { onTap: { request = "check"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} check") }; OwlAction { label: "Проверить main"; role: "secondary" } } }
+        Text { text: "Только main и успешный push CI."; font: sans; fontSize: 12; color: muted }
+        ActiveOperation {}
+        if !releaseCandidate || (candidate.phase != "available" && candidate.published != true) { if !busy { Box { onTap: { request = "check"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} check") }; OwlAction { label: "Проверить main"; role: "primary" } } } }
         if releaseCandidate {
           if candidate.latest != null { OwlDetail { label: "Опубликован Build"; valueText: str(candidate.latest) } }
           if candidate.tag != null { OwlDetail { label: "Тег"; valueText: candidate.tag } }
-          CandidateDetails {}
+          if candidate.message != null && !ready { Text { text: candidate.message; font: sans; fontSize: 12; color: muted } }
           if candidate.phase == "available" && !ready && !busy {
             Box { onTap: { request = "download"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} download release ${sh(candidate.sha)} ${sh(candidate.artifact)}") }; OwlAction { label: "Скачать артефакт"; role: "primary" } }
           }
-          if signed && !accepted && !busy {
+          if ready && !signed { SignAction {} }
+          if signed && !accepted && !busy && candidate.published != true {
             OwlDialogHeading { label: "Проверка на тестовом устройстве"; description: "Установите именно этот подписанный APK на отдельном телефоне, проверьте запуск и функции. Подтверждение ручное." }
+            Box { onTap: copy(candidate.signed); StudioLink { label: "Копировать путь APK" } }
             if confirm != "tested" {
               Box { onTap: confirm = "tested"; OwlAction { label: "Подтвердить проверку…"; role: "secondary" } }
             } else {
@@ -1241,22 +1308,37 @@ if __name__ == '__main__':
             }
           }
           if candidate.published == true { OwlFeedback { label: "Опубликовано · откройте OMA Update"; tint: green } }
+          CandidateDetails {}
+          if !busy && (candidate.phase == "available" || candidate.published == true) { Box { onTap: { request = "check"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} check") }; StudioLink { label: "Повторно проверить main" } } }
+        }
+        Box { onTap: showSteps = !showSteps; StudioLink { label: showSteps ? "Скрыть этапы" : "Этапы выпуска" } }
+        if showSteps {
+        OwlStep { label: "main и версия"; number: 1; phase: releaseCandidate ? "done" : "pending"; duration: "" }
+        OwlStep { label: "Успешный push CI и артефакт"; number: 2; phase: releaseCandidate && (candidate.phase == "available" || candidate.published == true) ? "done" : "pending"; duration: "" }
+        OwlStep { label: "Скачать и проверить APK"; number: 3; phase: ready ? "done" : "pending"; duration: "" }
+        OwlStep { label: "Локальная подпись"; number: 4; phase: signed ? "done" : "pending"; duration: "" }
+        OwlStep { label: "Ручная приёмка"; number: 5; phase: accepted ? "done" : "pending"; duration: "" }
+        OwlStep { label: "Черновик и проверка файлов"; number: 6; phase: candidate.draft_id != null ? "done" : "pending"; duration: "" }
+        OwlStep { label: "Публикация"; number: 7; phase: candidate.published == true ? "done" : "pending"; duration: "" }
         }
       }
       if view == "Журнал" {
         OwlHeading { context: "СТУДИЯ / ДИАГНОСТИКА"; label: "Журнал операций" }
-        HistoryRows { buildOnly: false }
-        OwlHeading { context: "LOCAL BUILD"; label: "Вывод сборщика" }
+        ActiveOperation {}
+        Grid { columns: 3; gap: 4
+          for filter in ["Все", "Сборки", "Ошибки"] { Box { onTap: historyFilter = filter; OwlChoice { label: filter; active: historyFilter == filter } } }
+        }
+        Text { text: "Вывод локального сборщика"; font: sans; bold: true }
         if trim(buildLog ?? "") == "" { Text { text: "Локальная сборка ещё не запускалась или вывод отсутствует."; font: sans; color: muted } }
         else {
           Box { onTap: showLog = !showLog; OwlAction { label: showLog ? "Скрыть вывод" : "Показать вывод сборщика"; role: "secondary" } }
-          if showLog { OwlLog { content: buildLog } }
-          Box { onTap: copy(buildLog); OwlAction { label: "Копировать журнал сборки"; role: "secondary" } }
+          if showLog { OwlLog { content: buildLog }; Box { onTap: copy(buildLog); StudioLink { label: "Копировать вывод (последние 5000 байт)" } } }
         }
+        OwlRule {}
+        HistoryRows { buildOnly: false }
       }
       if repo.sync.error != null && repo.sync.error != "" { Text { text: repo.sync.error; font: sans; color: yellow; maxLines: 4 } }
-      if studio.message != null { Text { text: studio.message; color: studio.error == true ? red : busy ? accent : foreground; font: sans; maxLines: 8 } }
-      if busy { OwlFeedback { label: "Операция выполняется"; tint: accent } }
+      if !busy && studio.error == true && view != "Сборки" && studio.message != null { Text { text: studio.message; color: red; font: sans; maxLines: 8 } }
       Spacer { height: 16 }
     }
   }
@@ -1264,15 +1346,15 @@ if __name__ == '__main__':
     if wide {
       Row { fill: true; gap: owlUiSpaceMd
         Column { width: 172; fill: height; scroll: true; gap: owlUiSpaceXs
-          for name in nav { Row { fill: width; height: owlUiTouchMin; onTap: { view = name; confirm = "" }; OwlNavItem { label: name; active: view == name } } }
+          for name in nav { Row { fill: width; height: owlUiTouchMin; onTap: { view = name; confirm = ""; newBuild = false; showDetails = false; showSteps = false; historyFilter = "Все" }; OwlNavItem { label: name; active: view == name } } }
         }
         Column { weight: 1; fill: height; scroll: true; StudioContent {} }
       }
     } else {
       Column { weight: 1; fill: width; scroll: true; StudioContent {} }
       OwlRule {}
-      Grid { columns: 3; gap: owlUiSpaceXs
-        for name in nav { Box { onTap: { view = name; confirm = "" }; OwlChoice { label: name; active: view == name } } }
+      Grid { columns: 6; gap: 2
+        for name in nav { Box { onTap: { view = name; confirm = ""; newBuild = false; showDetails = false; showSteps = false; historyFilter = "Все" }; StudioNav { name: name } } }
       }
     }
   }

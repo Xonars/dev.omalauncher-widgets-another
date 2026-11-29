@@ -421,7 +421,7 @@ def worker(action,args):
                 save(busy=False,error=True,message="Другая операция OMA уже выполняется.")
                 return
             started=time.monotonic()
-            save(busy=True,error=False,action=action,operation_sha=None,message="Операция: "+action)
+            save(busy=True,error=False,action=action,operation_sha=None,started_at=int(time.time()),message="Операция: "+action)
             try:
                 perform(action,args)
                 save(busy=False,error=False)

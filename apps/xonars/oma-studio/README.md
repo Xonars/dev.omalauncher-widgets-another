@@ -22,3 +22,7 @@ Rebuild: python3 tools/repack-oma-studio.py. Check: python3 tools/repack-oma-stu
 ## 1.1.1 — Build Environment Fix
 
 Local build subprocesses include Arch Perl paths and a private SHA-256-only GNU sha256sum compatibility wrapper if shasum is missing. Preflight verifies actual good/bad digest handling, required host tools, JDK/SDK/NDK and minimum disk space. Native source scripts and digest pins are untouched. Failed attempts are distinguished from the previous valid APK; logs report the failing stage and exit code. No changes to signing or release policy.
+
+## 1.2 — Guided Workflow
+
+Compact six-item mobile navigation, desktop sidebar, concise overview with local/remote divergence and last origin fetch, contextual primary action for test APKs, collapsible details and steps, active operation timer, upstream filters, release actions above details, filtered history. Transfer remains manual (copy path); no new Android sharing or cleanup backend is introduced. Existing build/sign/publish guards unchanged.
