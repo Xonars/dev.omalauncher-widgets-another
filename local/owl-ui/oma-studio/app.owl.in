@@ -116,7 +116,7 @@ app "OMA · Studio" {
     } else { Text { text: "Проверяем CI выбранного коммита…"; font: sans; color: muted } }
   }
   component HistoryRows(buildOnly) {
-    if history.rows == null || history.count == 0 || (buildOnly && history.build_count == 0) { Text { text: "Операций пока нет."; font: sans; color: muted } }
+    if history.rows == null || history.count == 0 || ((buildOnly || historyFilter == "Сборки") && history.build_count == 0) || (historyFilter == "Ошибки" && history.error_count == 0) { Text { text: "Нет операций по этому фильтру."; font: sans; color: muted } }
     for entry in history.rows ?? [] {
       if (!buildOnly || entry.action == "ci" || entry.action == "local") && (historyFilter == "Все" || (historyFilter == "Ошибки" && entry.error == true) || (historyFilter == "Сборки" && (entry.action == "ci" || entry.action == "local"))) {
         Column { fill: width; gap: 4; padding: 6; background: surface
@@ -251,7 +251,7 @@ app "OMA · Studio" {
           Text { text: "Предыдущий APK (не результат текущей попытки)"; font: sans; fontSize: 12; color: yellow }
           CandidateDetails {}
           if signed && !busy { Box { onTap: copy(candidate.signed); StudioLink { label: "Копировать путь предыдущего APK" } } }
-          if !signed && !busy && !currentTest { SignAction {} }
+          if !signed && !busy && (!currentTest || testFailed) { SignAction {} }
         }
         Box { onTap: showSteps = !showSteps; StudioLink { label: showSteps ? "Скрыть этапы" : "Этапы подготовки" } }
         if showSteps {
@@ -341,7 +341,7 @@ app "OMA · Studio" {
           }
           if candidate.published == true { OwlFeedback { label: "Опубликовано · откройте OMA Update"; tint: green } }
           CandidateDetails {}
-          if !busy { Box { onTap: { request = "check"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} check") }; StudioLink { label: "Повторно проверить main" } } }
+          if !busy && (candidate.phase == "available" || candidate.published == true) { Box { onTap: { request = "check"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} check") }; StudioLink { label: "Повторно проверить main" } } }
         }
         Box { onTap: showSteps = !showSteps; StudioLink { label: showSteps ? "Скрыть этапы" : "Этапы выпуска" } }
         if showSteps {
