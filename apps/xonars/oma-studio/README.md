@@ -1,4 +1,4 @@
-# OMA Studio 1.0 — Development & Release Center
+# OMA Studio 1.1 — Development & Release Center
 
 Автор оригинала: [Xonars](https://github.com/Xonars/dev.omalauncher-widgets-another). Использует существующие помощники OMA Update, OMA Release и Spatial UI; лицензии сохранены.
 
@@ -12,3 +12,9 @@ Experimental maintainer-only OWL app. Requires Linux and the existing local GitH
 - The ordinary OMA Update is still 2.2 until this migration is tested. Existing release protocol stays schema 1.
 
 Rebuild: python3 tools/repack-oma-studio.py. Check: python3 tools/repack-oma-studio.py --check.
+
+## Workflow & UX 1.1
+
+- Mobile bottom navigation, desktop sidebar, overview, active and merged branches (Git ancestry; squash merges can remain active), prefix search and read-only CI preview for exact SHA.
+- Upstream comparison always uses origin/main. Categories inferred from commit messages. Commit links open GitHub.
+- Candidate-based build and release steps, history with timestamps and durations for new operations. Previous safety checks remain. Transfer and cleanup are manual.

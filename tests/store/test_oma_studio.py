@@ -23,6 +23,18 @@ class StudioTest(unittest.TestCase):
         rows=json.loads((ROOT/"store-collection.json").read_text())
         self.assertEqual(sum(row["path"]=="apps/xonars/oma-studio/app.owl" for row in rows),1)
 
+    def test_dashboard_and_workflow(self):
+        source=APP.read_text()
+        ns={"__name__":"offline"}
+        code=source.split('  let repoHelper = """\n',1)[1].split('\n"""',1)[0]
+        exec(compile(code,str(APP),"exec"),ns)
+        self.assertEqual(ns["classify"]("OWL widgets improve"),"OWL и виджеты")
+        self.assertEqual(ns["classify"]("Release 1.13.0"),"Релизы")
+        self.assertIn("origin/main..{base}",code)
+        self.assertIn("repo.full_hash",source)
+        self.assertIn("showMerged",source)
+        self.assertIn("HistoryRows",source)
+
     def test_test_candidate_never_publishes(self):
         ns=load()
         with patch.dict(ns,read_state=lambda:{"test_candidate":{"kind":"test"}}):
