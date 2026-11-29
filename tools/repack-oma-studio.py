@@ -11,15 +11,13 @@ def extract(text, name):
     return text.split('  let '+name+' = """\n',1)[1].split('\n"""',1)[0]+"\n"
 
 def render():
-    release = (ROOT/"apps/xonars/oma-release/app.owl").read_text()
-    update = (ROOT/"apps/xonars/oma-update/app.owl").read_text()
-    inspector = extract(release,"inspector").split('\nif __name__ == "__main__":',1)[0]
-    metadata = extract(release,"metadataHelper").split('\ndef main():',1)[0]
+    inspector = (DIR/"inspector.py").read_text()
+    metadata = (DIR/"metadata.py").read_text()
     helper = inspector+"\n"+metadata+"\n"+(DIR/"worker.py").read_text().lstrip()
-    repo = extract(update,"repoHelper")
+    repo = (DIR/"repository.py").read_text()
     launcher = (DIR/"launch.py").read_text()
-    tokens = update[update.index("  let owlUiSpaceXs"):update.index("  meta { owl: 10; version:")].rstrip()
-    components = update[update.index("  component OwlRule()"):update.index("  component MaintenanceContent()")].rstrip()
+    tokens = (DIR/"tokens.owl.inc").read_text().rstrip()
+    components = (DIR/"components.owl.inc").read_text().rstrip()
     embeds = "\n".join('  let '+name+' = """\n'+value.rstrip()+'\n"""' for name,value in
                        (("studioHelper",helper),("studioLauncher",launcher),("repoHelper",repo)))
     return (DIR/"app.owl.in").read_text().replace("  // @tokens",tokens).replace("  // @helpers",embeds).replace("  // @components",components)

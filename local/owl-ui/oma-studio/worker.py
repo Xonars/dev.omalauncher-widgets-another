@@ -226,7 +226,10 @@ def perform(action,args):
     candidate=old.get("candidate") or {}
     if action=="check":
         live=inspect()
-        save(candidate=dict(live,kind="release",source="ci"),message=live["message"],phase="checked")
+        if candidate.get("kind")=="release" and candidate.get("raw") and all(live.get(k)==candidate.get(k) for k in ("sha","version","code","artifact","digest")):
+            save(message="Выпуск и артефакт не изменились.")
+        else:
+            save(candidate=dict(live,kind="release",source="ci"),message=live["message"],phase="checked")
         return
     if action in ("ci","local"):
         candidate=resolve_ref(*args)
@@ -267,9 +270,12 @@ def perform(action,args):
             notes=args[0].strip()
             if not notes or len(notes)>4000:
                 raise RuntimeError("Введите описание изменений (до 4000 символов).")
-            command(["gh","release","create",candidate["tag"],path,path.parent/"release.json","-R",REPO,
-                     "--draft","--target",candidate["sha"],"--title","OMA Another "+candidate["version"]+" — Build "+str(candidate["code"]),
-                     "--notes",notes],timeout=900)
+            existing=[x for x in api("/releases?per_page=100") if x.get("tag_name")==candidate["tag"]]
+            if not existing:
+                command(["gh","release","create",candidate["tag"],path,path.parent/"release.json","-R",REPO,
+                         "--draft","--target",candidate["sha"],"--title","OMA Another "+candidate["version"]+" — Build "+str(candidate["code"]),
+                         "--notes",notes],timeout=900)
+            # Resume only an exactly matching draft; never overwrite assets.
             row=verify_draft(candidate)
             save(candidate=dict(candidate,draft_id=str(row["id"])),phase="draft",message="Черновик создан, оба файла сверены. Публикация отдельно.")
         else:

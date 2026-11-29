@@ -32,7 +32,6 @@ app "OMA · Studio" {
   let accepted = signed && candidate.tested_sha == candidate.signed_sha
   let repoOk = repo != null && repo.ref == selectedRef && repo.error == "" && repo.stale != true
   let canBuild = repoOk && !startsWith(selectedRef, "upstream/") && !busy
-  let baseCommand = "python -c " + sh(studioLauncher) + " " + sh(studioHelper)
   when request != "" && (now - requestedAt >= 5 || (studio.updated ?? 0) >= requestedAt + 1) { request = "" }
   on output { if value != "" && value != "ok" { request = ""; notify("OMA Studio", value) } }
   // @components
@@ -49,7 +48,7 @@ app "OMA · Studio" {
         Text { text: candidate.folder; style: small; color: muted }
         if !signed && !busy {
           Text { text: "Подпись выполняется в локальном терминале с вводом пароля. Команда готова; копировать её не нужно."; font: sans; color: muted }
-          Box { onTap: terminal("python -c " + sh(studioHelper) + " sign", "OMA Studio · подпись"); OwlAction { label: "Подписать APK"; role: "primary" } }
+          Box { onTap: terminal("python -c ${sh(studioHelper)} sign", "OMA Studio · подпись"); OwlAction { label: "Подписать APK"; role: "primary" } }
         }
       }
       if signed {
@@ -111,7 +110,7 @@ app "OMA · Studio" {
             OwlDialogHeading { label: "Подготовить тестовый APK?"; description: confirm == "local" ? "Будут выполнены скрипты выбранной доверенной ветки в отдельном worktree. Linux не изолирует их от локальных файлов. Тесты и lint остаются в CI." : "Будет загружен артефакт успешного CI для выбранного коммита." }
             Grid { columns: 2; gap: owlUiSpaceSm
               Box { onTap: confirm = ""; OwlAction { label: "Отмена"; role: "secondary" } }
-              Box { onTap: { request = confirm; requestedAt = now; output = run(baseCommand + " " + sh(confirm) + " " + sh(selectedRef) + " " + sh(repo.hash)); confirm = "" }; OwlAction { label: "Начать"; role: "primary" } }
+              Box { onTap: { request = confirm; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} ${sh(confirm)} ${sh(selectedRef)} ${sh(repo.hash)}"); confirm = "" }; OwlAction { label: "Начать"; role: "primary" } }
             }
           }
         }
@@ -135,13 +134,13 @@ app "OMA · Studio" {
       if view == "Релизы" {
         OwlHeading { context: "СОПРОВОЖДЕНИЕ / РЕЛИЗ"; label: "Стабильный выпуск" }
         Text { text: "Только точный main и успешный push CI. Тестовые и локальные сборки не публикуются."; font: sans; color: muted }
-        if !busy { Box { onTap: { request = "check"; requestedAt = now; output = run(baseCommand + " check") }; OwlAction { label: "Проверить main"; role: "secondary" } } }
+        if !busy { Box { onTap: { request = "check"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} check") }; OwlAction { label: "Проверить main"; role: "secondary" } } }
         if releaseCandidate {
           if candidate.latest != null { OwlDetail { label: "Опубликован Build"; valueText: str(candidate.latest) } }
           if candidate.tag != null { OwlDetail { label: "Тег"; valueText: candidate.tag } }
           CandidateDetails {}
           if candidate.phase == "available" && !ready && !busy {
-            Box { onTap: { request = "download"; requestedAt = now; output = run(baseCommand + " download") }; OwlAction { label: "Скачать артефакт"; role: "primary" } }
+            Box { onTap: { request = "download"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} download") }; OwlAction { label: "Скачать артефакт"; role: "primary" } }
           }
           if signed && !accepted && !busy {
             OwlDialogHeading { label: "Проверка на тестовом устройстве"; description: "Установите именно этот подписанный APK на отдельном телефоне, проверьте запуск и функции. Подтверждение ручное." }
@@ -150,16 +149,16 @@ app "OMA · Studio" {
             } else {
               Grid { columns: 2; gap: owlUiSpaceSm
                 Box { onTap: confirm = ""; OwlAction { label: "Отмена"; role: "secondary" } }
-                Box { onTap: { request = "tested"; requestedAt = now; output = run(baseCommand + " tested"); confirm = "" }; OwlAction { label: "APK проверен"; role: "primary" } }
+                Box { onTap: { request = "tested"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} tested"); confirm = "" }; OwlAction { label: "APK проверен"; role: "primary" } }
               }
             }
           }
           if accepted { OwlFeedback { label: "Ручная приёмка отмечена"; tint: green } }
           if accepted && candidate.draft_id == null && !busy {
             Text { text: "Описание изменений"; bold: true }
-            Input { value: notes; placeholder: "Что нового в версии"; onChange: notes = value }
+            Input { text: notes; lines: 3; placeholder: "Что нового в версии"; onChange: notes = sub(value, 0, 4000) }
             if trim(notes) != "" {
-              Box { onTap: { request = "draft"; requestedAt = now; output = run(baseCommand + " draft " + sh(notes)) }; OwlAction { label: "Создать черновик GitHub"; role: "primary" } }
+              Box { onTap: { request = "draft"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} draft ${sh(notes)}") }; OwlAction { label: "Создать черновик GitHub"; role: "primary" } }
             }
           }
           if candidate.draft_id != null && studio.phase != "published" && !busy {
@@ -170,7 +169,7 @@ app "OMA · Studio" {
               OwlDialogHeading { label: "Выпустить стабильное обновление?"; description: "APK и release.json будут повторно сверены с черновиком. Обновление станет доступно пользователям." }
               Grid { columns: 2; gap: owlUiSpaceSm
                 Box { onTap: confirm = ""; OwlAction { label: "Отмена"; role: "secondary" } }
-                Box { onTap: { request = "publish"; requestedAt = now; output = run(baseCommand + " publish"); confirm = "" }; OwlAction { label: "Выпустить"; role: "danger" } }
+                Box { onTap: { request = "publish"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} publish"); confirm = "" }; OwlAction { label: "Выпустить"; role: "danger" } }
               }
             }
           }

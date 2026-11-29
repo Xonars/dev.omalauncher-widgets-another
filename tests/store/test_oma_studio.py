@@ -47,6 +47,14 @@ class StudioTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 ns["resolve_ref"]("origin/test","aaaaaaa")
 
+    def test_release_draft_cannot_skip_acceptance(self):
+        ns=load()
+        candidate=dict(kind="release",sha="a"*40,tested_sha=None)
+        with patch.dict(ns,read_state=lambda:{"candidate":candidate},exact_release=lambda c:None,check_tag=lambda c:None,signed=lambda c:(Path("test.apk"),{"sha256":"b"*64})):
+            for action in ("draft","publish"):
+                with self.assertRaisesRegex(RuntimeError,"подтвердите"):
+                    ns["perform"](action,[])
+
     def test_no_install_and_no_password_args_for_owner(self):
         source=APP.read_text()
         self.assertNotIn("omalauncher-install",source)
