@@ -109,7 +109,7 @@ class Releases(unittest.TestCase):
             old = dict(selected=selected, code=74, phase="current")
             saved = Mock()
             with patch.dict(ns, read=lambda: old, save=saved, installed=lambda: version,
-                            latest=lambda _: dict(selected, notes="changed"), token=lambda: "",
+                            latest=lambda _, **kw: dict(selected, notes="changed"), token=lambda: "",
                             local_candidate=lambda _: False), patch.dict(ns, verify=Mock()) as patched:
                 ns["perform"]("check")
                 patched["verify"].assert_not_called()
@@ -131,7 +131,7 @@ class Releases(unittest.TestCase):
         selected = ns["select_release"](self.release(self.asset()))
         saved = Mock()
         with patch.dict(ns, read=lambda: {}, save=saved, installed=lambda: 75,
-                        latest=lambda _: selected, token=lambda: "", local_candidate=lambda _: True,
+                        latest=lambda _, **kw: selected, token=lambda: "", local_candidate=lambda _: True,
                         verify=Mock(return_value=74)) as patched:
             ns["perform"]("check")
             patched["verify"].assert_called_once()
@@ -153,6 +153,50 @@ class Releases(unittest.TestCase):
         self.assertEqual(items[0]["kind"], "heading")
         self.assertEqual(items[1], dict(kind="item", text="Fix UI", pr="7"))
         self.assertEqual(items[2]["pr"], "")
+
+    def test_metadata_matches_asset(self):
+        selected = ns["select_release"](self.release(self.asset()))
+        data = dict(schema=1, applicationId=ns["APP"], versionName="1.12.0", versionCode=74,
+                    apk=selected["name"], size=selected["size"], sha256=selected["sha256"])
+        self.assertEqual(ns["metadata_code"](data, selected), 74)
+        for patch_data in (dict(size=0), dict(sha256="b"*64), dict(versionCode=True), dict(apk="wrong.apk")):
+            with self.assertRaises(ValueError):
+                ns["metadata_code"](data | patch_data, selected)
+
+    def test_old_notes_are_migrated_without_network(self):
+        old = dict(selected=dict(notes="## Changes\n* Fix UI"), code=74, phase="current")
+        new = ns["migrate_notes"](old)
+        self.assertEqual(new["selected"]["notes_items"][1]["text"], "Fix UI")
+        self.assertEqual(new["code"], 74)
+        self.assertNotIn("notes_items", old["selected"])
+        self.assertEqual(ns["migrate_notes"](new), new)
+
+    def test_legacy_tag_hint_not_verified(self):
+        import base64
+        selected = ns["select_release"](self.release(self.asset(),))
+        selected["tag"] = "v1.12.0"
+        def api(path, secret):
+            if path.startswith("/commits/"):
+                return dict(sha="a"*40)
+            return dict(content=base64.b64encode(b"versionCode = 74\n").decode())
+        with patch.dict(ns, api=api):
+            self.assertEqual(ns["release_hint"]({}, selected, ""), dict(hint_code=74, hint_source="tag"))
+        self.assertIsNone(ns["known_code"]({}, selected))
+
+    def test_manifest_digest_and_asset_binding(self):
+        import io
+        selected = ns["select_release"](self.release(self.asset()))
+        data = dict(schema=1, applicationId=ns["APP"], versionName="1.12.0", versionCode=74,
+                    apk=selected["name"], size=selected["size"], sha256=selected["sha256"])
+        raw = json.dumps(data).encode()
+        asset = dict(name="release.json", id=51, size=len(raw), state="uploaded",
+                     digest="sha256:" + hashlib.sha256(raw).hexdigest())
+        with patch.dict(ns, open_url=lambda *a: io.BytesIO(raw)):
+            self.assertEqual(ns["release_hint"](dict(assets=[asset]), selected, ""),
+                             dict(hint_code=74, hint_source="manifest"))
+            bad = dict(asset, digest="sha256:"+"0"*64)
+            self.assertIn("hint_warning", ns["release_hint"](dict(assets=[bad]), selected, ""))
+        self.assertIsNone(ns["known_code"]({}, dict(selected, hint_code=74)))
 
 if __name__ == "__main__":
     unittest.main()
