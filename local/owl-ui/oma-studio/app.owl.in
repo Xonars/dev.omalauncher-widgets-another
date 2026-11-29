@@ -1,10 +1,10 @@
 app "OMA · Studio" {
-  meta { owl: 18; version: "1.1.0"; description: "Development and release center for OMA Another"; license: "MIT"; category: "dev" }
+  meta { owl: 18; version: "1.1.1"; description: "Development and release center for OMA Another"; license: "MIT"; category: "dev" }
   title: "OMA · Studio"
   back: view != "Обзор"
   onBack: view = "Обзор"
   icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="40" height="38" rx="5"/><path d="m12 15 8 7-8 7m14 0h10M5 11h38"/></svg>"""
-  requires { pacman: ["python", "git", "github-cli", "bash", "coreutils", "curl", "libarchive", "make", "perl", "jdk25-openjdk", "cmake", "ninja", "glibc", "patch", "sed", "gawk", "grep", "binutils"] }
+  requires { pacman: ["python", "git", "github-cli", "bash", "coreutils", "curl", "libarchive", "make", "perl", "jdk25-openjdk", "cmake", "ninja", "glibc", "patch", "sed", "gawk", "grep", "binutils", "tar", "xz"] }
   // @tokens
   // @helpers
   source phone = cmd("omalauncher version") every 10s json
@@ -41,6 +41,7 @@ app "OMA · Studio" {
   let ciMatches = repoOk && ci.ref == selectedRef && ci.sha == repo.full_hash
   let currentTest = testCandidate && repoOk && candidate.sha == repo.full_hash
   let testBusy = busy && (request == "ci" || request == "local" || studio.action == "ci" || studio.action == "local")
+  let testFailed = !busy && studio.error == true && (studio.action == "ci" || studio.action == "local") && (studio.operation_sha == null || studio.operation_sha == repo.full_hash)
   when request != "" && (now - requestedAt >= 5 || (studio.updated ?? 0) >= requestedAt + 1) { request = "" }
   on output { if value != "" && value != "ok" { request = ""; notify("OMA Studio", value) } }
   // @components
@@ -52,7 +53,7 @@ app "OMA · Studio" {
         Box { onTap: url("https://github.com/Xonars/dev.omalauncher-another/actions/runs/" + candidate.run); OwlAction { label: "Открыть CI"; role: "secondary" } }
       }
       if candidate.source == "local" { Text { text: "Локальная сборка: тесты и lint не запускались. Не является релизным артефактом."; color: yellow; font: sans } }
-      if candidate.source == "ci" && candidate.artifact != null { Text { text: "Артефакт успешного CI · проверяется SHA-256"; color: green; font: sans } }
+      if candidate.source == "ci" && candidate.artifact != null { Text { text: ready ? "Артефакт CI · SHA-256 проверена" : "Артефакт CI · SHA-256 будет проверена"; color: ready ? green : muted; font: sans } }
       if ready {
         Text { text: candidate.folder; style: small; color: muted }
         if !signed && !busy {
@@ -102,7 +103,7 @@ app "OMA · Studio" {
     Column { fill: width; gap: owlUiSpaceMd
       if view == "Обзор" {
         OwlHeading { context: "ПРОЕКТ / ОБЗОР"; label: "OMA Studio" }
-        Text { text: "DEVELOPMENT & RELEASE CENTER / 1.1"; style: small; color: muted }
+        Text { text: "DEVELOPMENT & RELEASE CENTER / 1.1.1"; style: small; color: muted }
         OwlMetric { label: "УСТАНОВЛЕННЫЙ BUILD"; valueText: str(phone.versionCode ?? "—"); tint: foreground }
         OwlDetail { label: "Ветка"; valueText: repo.head ?? "—" }
         OwlDetail { label: "origin/main"; valueText: repo.fork ?? "—" }
@@ -170,8 +171,8 @@ app "OMA · Studio" {
         OwlDetail { label: "Ветка"; valueText: selectedRef }
         if repoOk { OwlDetail { label: "Коммит"; valueText: repo.hash }; CiStatus {} }
         OwlStep { label: "Выбран точный коммит"; number: 1; phase: repoOk ? "done" : "pending"; duration: "" }
-        OwlStep { label: "Получение и проверка APK"; number: 2; phase: testBusy ? "running" : currentTest && ready ? "done" : "pending"; duration: "" }
-        OwlStep { label: "Локальная подпись"; number: 3; phase: currentTest && signed ? "done" : "pending"; duration: "" }
+        OwlStep { label: "Получение и проверка APK"; number: 2; phase: testBusy ? "running" : testFailed ? "failed" : currentTest && ready ? "done" : "pending"; duration: "" }
+        OwlStep { label: "Локальная подпись"; number: 3; phase: currentTest && signed && !testBusy && !testFailed ? "done" : "pending"; duration: "" }
         OwlStep { label: "Передача на тестовый телефон (вручную)"; number: 4; phase: "pending"; duration: "" }
         Text { text: "Сборка фиксируется по коммиту. Рабочая копия не переключается. Установка на этот телефон отсутствует."; font: sans; color: muted }
         if canBuild {
@@ -187,7 +188,9 @@ app "OMA · Studio" {
             }
           }
         }
+        if testFailed { OwlFeedback { label: "Последняя попытка завершилась ошибкой"; tint: red }; Text { text: studio.message; font: sans; color: red }; Box { onTap: { view = "Журнал"; showLog = true }; OwlAction { label: "Открыть журнал ошибки"; role: "secondary" } } }
         if testCandidate {
+          if testFailed || testBusy { Text { text: "Ниже предыдущий готовый APK, не результат текущей попытки."; font: sans; color: yellow } }
           if !currentTest { Text { text: "Последняя сборка относится к другому коммиту; это не APK текущего выбора."; font: sans; color: yellow } }
           CandidateDetails {}
         }
