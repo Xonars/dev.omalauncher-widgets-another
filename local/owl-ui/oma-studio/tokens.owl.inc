@@ -1,0 +1,12 @@
+  let owlUiSpaceXs = 4
+  let owlUiSpaceSm = 8
+  let owlUiSpaceMd = 12
+  let owlUiSpaceLg = 16
+  let owlUiSpaceXl = 24
+  let owlUiTextBody = 14
+  let owlUiTextTitle = 24
+  let owlUiTouchMin = 48
+  let owlUiMarkerWidth = 3
+  let owlUiRuleWidth = 1
+  let owlUiBreakpointMedium = 600
+  let owlUiBreakpointExpanded = 840

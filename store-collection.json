@@ -376,5 +376,11 @@
     "path": "apps/xonars/owl-gallery/app.owl",
     "author": "xonars",
     "resources": null
+  },
+  {
+    "source": "oma-studio.owl",
+    "path": "apps/xonars/oma-studio/app.owl",
+    "author": "xonars",
+    "resources": null
   }
 ]

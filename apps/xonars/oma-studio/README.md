@@ -1,0 +1,14 @@
+# OMA Studio 1.0 — Development & Release Center
+
+Автор оригинала: [Xonars](https://github.com/Xonars/dev.omalauncher-widgets-another). Использует существующие помощники OMA Update, OMA Release и Spatial UI; лицензии сохранены.
+
+Experimental maintainer-only OWL app. Requires Linux and the existing local GitHub CLI session, repository at ~/dev.omalauncher-another, Android SDK and phone-compatible build tools. Existing OMA Update and OMA Release are unchanged during migration.
+
+- Development: read-only branch/commit dashboard; fetch refs; PR links; upstream comparison and diagnostic Codex prompt.
+- Test builds: select a committed local/origin branch; fetch the exact successful CI artifact or build in a detached worktree using build-local.sh. Local builds do not run tests/lint; they are not release candidates. Native dependencies are built from the selected sources. Only trusted branches may be built: PRoot is not a security sandbox.
+- APKs are never installed by Studio. Transfer the prepared, locally signed APK to a separate test device. Keep the primary launcher and its Linux environment intact. Signing opens a terminal with the complete command and interactive password prompt, not clipboard commands. No password or key is sent to CI.
+- Stable releases: exact main push CI, artifact ZIP SHA-256, local APK verification and pinned certificate, release.json, explicit manual acceptance of the signed APK on a test device, draft with two verified assets, separate publication confirmation. No test artifact can be published. No overwrite of existing releases.
+- All outputs are retained under ~/APK/OMA-Studio; logs and state under ~/.cache/oma-studio. Worktrees are retained for diagnostics; cleanup is manual. Interrupted operations are reported as such. No rollback, automated device transfer, or Canary yet.
+- The ordinary OMA Update is still 2.2 until this migration is tested. Existing release protocol stays schema 1.
+
+Rebuild: python3 tools/repack-oma-studio.py. Check: python3 tools/repack-oma-studio.py --check.
