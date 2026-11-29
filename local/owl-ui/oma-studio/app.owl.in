@@ -24,7 +24,7 @@ app "OMA · Studio" {
   let nav = ["Обзор", "Разработка", "Сборки", "Upstream", "Релизы", "Журнал"]
   let wide = (screenWidth ?? 360) >= owlUiBreakpointMedium
   let busy = studio.busy == true || request != ""
-  let candidate = studio.candidate
+  let candidate = view == "Релизы" ? studio.release_candidate : studio.test_candidate
   let testCandidate = candidate.kind == "test"
   let releaseCandidate = candidate.kind == "release"
   let ready = candidate.raw != null
@@ -48,7 +48,7 @@ app "OMA · Studio" {
         Text { text: candidate.folder; style: small; color: muted }
         if !signed && !busy {
           Text { text: "Подпись выполняется в локальном терминале с вводом пароля. Команда готова; копировать её не нужно."; font: sans; color: muted }
-          Box { onTap: terminal("python -c ${sh(studioHelper)} sign", "OMA Studio · подпись"); OwlAction { label: "Подписать APK"; role: "primary" } }
+          Box { onTap: terminal("python -c ${sh(studioHelper)} sign ${sh(candidate.kind)} ${sh(candidate.raw_sha)}", "OMA Studio · подпись"); OwlAction { label: "Подписать APK"; role: "primary" } }
         }
       }
       if signed {
@@ -140,7 +140,7 @@ app "OMA · Studio" {
           if candidate.tag != null { OwlDetail { label: "Тег"; valueText: candidate.tag } }
           CandidateDetails {}
           if candidate.phase == "available" && !ready && !busy {
-            Box { onTap: { request = "download"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} download") }; OwlAction { label: "Скачать артефакт"; role: "primary" } }
+            Box { onTap: { request = "download"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} download release ${sh(candidate.sha)} ${sh(candidate.artifact)}") }; OwlAction { label: "Скачать артефакт"; role: "primary" } }
           }
           if signed && !accepted && !busy {
             OwlDialogHeading { label: "Проверка на тестовом устройстве"; description: "Установите именно этот подписанный APK на отдельном телефоне, проверьте запуск и функции. Подтверждение ручное." }
@@ -149,19 +149,19 @@ app "OMA · Studio" {
             } else {
               Grid { columns: 2; gap: owlUiSpaceSm
                 Box { onTap: confirm = ""; OwlAction { label: "Отмена"; role: "secondary" } }
-                Box { onTap: { request = "tested"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} tested"); confirm = "" }; OwlAction { label: "APK проверен"; role: "primary" } }
+                Box { onTap: { request = "tested"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} tested release ${sh(candidate.signed_sha)}"); confirm = "" }; OwlAction { label: "APK проверен"; role: "primary" } }
               }
             }
           }
           if accepted { OwlFeedback { label: "Ручная приёмка отмечена"; tint: green } }
-          if accepted && candidate.draft_id == null && !busy {
+          if accepted && candidate.draft_id == null && candidate.published != true && !busy {
             Text { text: "Описание изменений"; bold: true }
             Input { text: notes; lines: 3; placeholder: "Что нового в версии"; onChange: notes = sub(value, 0, 4000) }
             if trim(notes) != "" {
-              Box { onTap: { request = "draft"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} draft ${sh(notes)}") }; OwlAction { label: "Создать черновик GitHub"; role: "primary" } }
+              Box { onTap: { request = "draft"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} draft release ${sh(candidate.signed_sha)} ${sh(notes)}") }; OwlAction { label: "Создать черновик GitHub"; role: "primary" } }
             }
           }
-          if candidate.draft_id != null && studio.phase != "published" && !busy {
+          if candidate.draft_id != null && candidate.published != true && !busy {
             Box { onTap: url("https://github.com/Xonars/dev.omalauncher-another/releases"); OwlAction { label: "Просмотреть черновик"; role: "secondary" } }
             if confirm != "publish" {
               Box { onTap: confirm = "publish"; OwlAction { label: "Опубликовать…"; role: "primary" } }
@@ -169,11 +169,11 @@ app "OMA · Studio" {
               OwlDialogHeading { label: "Выпустить стабильное обновление?"; description: "APK и release.json будут повторно сверены с черновиком. Обновление станет доступно пользователям." }
               Grid { columns: 2; gap: owlUiSpaceSm
                 Box { onTap: confirm = ""; OwlAction { label: "Отмена"; role: "secondary" } }
-                Box { onTap: { request = "publish"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} publish"); confirm = "" }; OwlAction { label: "Выпустить"; role: "danger" } }
+                Box { onTap: { request = "publish"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} publish release ${sh(candidate.signed_sha)}"); confirm = "" }; OwlAction { label: "Выпустить"; role: "danger" } }
               }
             }
           }
-          if studio.phase == "published" { OwlFeedback { label: "Опубликовано · откройте OMA Update"; tint: green } }
+          if candidate.published == true { OwlFeedback { label: "Опубликовано · откройте OMA Update"; tint: green } }
         }
       }
       if view == "Журнал" {

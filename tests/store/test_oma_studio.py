@@ -25,10 +25,10 @@ class StudioTest(unittest.TestCase):
 
     def test_test_candidate_never_publishes(self):
         ns=load()
-        with patch.dict(ns,read_state=lambda:{"candidate":{"kind":"test"}}):
+        with patch.dict(ns,read_state=lambda:{"test_candidate":{"kind":"test"}}):
             for action in ("draft","publish"):
                 with self.assertRaisesRegex(RuntimeError,"Тестовые"):
-                    ns["perform"](action,[])
+                    ns["perform"](action,["test","b"*64])
 
     def test_exact_main_guard(self):
         ns=load()
@@ -49,11 +49,27 @@ class StudioTest(unittest.TestCase):
 
     def test_release_draft_cannot_skip_acceptance(self):
         ns=load()
-        candidate=dict(kind="release",sha="a"*40,tested_sha=None)
-        with patch.dict(ns,read_state=lambda:{"candidate":candidate},exact_release=lambda c:None,check_tag=lambda c:None,signed=lambda c:(Path("test.apk"),{"sha256":"b"*64})):
+        candidate=dict(kind="release",sha="a"*40,tested_sha=None,signed_sha="b"*64)
+        with patch.dict(ns,read_state=lambda:{"release_candidate":candidate},exact_release=lambda c:None,check_tag=lambda c:None,signed=lambda c:(Path("test.apk"),{"sha256":"b"*64})):
             for action in ("draft","publish"):
                 with self.assertRaisesRegex(RuntimeError,"подтвердите"):
-                    ns["perform"](action,[])
+                    ns["perform"](action,["release","b"*64])
+
+    def test_test_build_preserves_release_candidate(self):
+        ns=load()
+        from unittest.mock import Mock
+        save=Mock()
+        candidate=dict(kind="test",sha="a"*40)
+        with patch.dict(ns,read_state=lambda:{"release_candidate":{"draft_id":"9"}},resolve_ref=lambda *a:candidate,select_ci=lambda c:c,fetch_apk=lambda c:c,save=save):
+            ns["perform"]("ci",["origin/test","aaaaaaa"])
+        self.assertEqual(save.call_args.kwargs["test_candidate"],candidate)
+        self.assertTrue(all("release_candidate" not in call.kwargs for call in save.call_args_list))
+
+    def test_stale_sign_request_rejected(self):
+        ns=load()
+        with patch.dict(ns,read_state=lambda:{"test_candidate":{"kind":"test","raw":"x","raw_sha":"a"*64}}):
+            with self.assertRaises(RuntimeError):
+                ns["perform"]("sign",["test","b"*64])
 
     def test_no_install_and_no_password_args_for_owner(self):
         source=APP.read_text()

@@ -391,42 +391,53 @@ def verify_draft(candidate):
 
 def perform(action,args):
     old=read_state()
-    candidate=old.get("candidate") or {}
     if action=="check":
+        candidate=old.get("release_candidate") or {}
         live=inspect()
-        if candidate.get("kind")=="release" and candidate.get("raw") and all(live.get(k)==candidate.get(k) for k in ("sha","version","code","artifact","digest")):
+        same=all(live.get(k)==candidate.get(k) for k in ("sha","version","code","artifact","digest"))
+        published=candidate.get("published") and live.get("sha")==candidate.get("sha") and live.get("code")==candidate.get("code")
+        if (candidate.get("raw") and same) or published:
             save(message="Выпуск и артефакт не изменились.")
         else:
-            save(candidate=dict(live,kind="release",source="ci"),message=live["message"],phase="checked")
+            save(release_candidate=dict(live,kind="release",source="ci"),message=live["message"],phase="checked")
         return
     if action in ("ci","local"):
         candidate=resolve_ref(*args)
         if action=="ci":
             candidate=select_ci(candidate)
-        save(candidate={},phase="preparing",message="Подготовка тестовой сборки")
+        save(phase="preparing",message="Подготовка тестовой сборки")
         result=fetch_apk(candidate) if action=="ci" else local_build(candidate)
-        save(candidate=result,phase="raw",message="Тестовый APK подготовлен. Не устанавливается на текущий телефон.")
+        save(test_candidate=result,phase="raw",message="Тестовый APK подготовлен. Не устанавливается на текущий телефон.")
         return
-    if candidate.get("kind") not in ("release","test"):
+    if len(args)<2 or args[0] not in ("release","test"):
         raise RuntimeError("Сначала выберите сборку.")
+    kind=args[0]
+    if action!="sign" and kind!="release":
+        raise RuntimeError("Тестовые сборки нельзя публиковать.")
+    key=kind+"_candidate"
+    candidate=old.get(key) or {}
+    if candidate.get("kind")!=kind or candidate.get("published"):
+        raise RuntimeError("Сборка отсутствует или уже опубликована.")
+    def record(result,phase,message):
+        save(**{key:result},phase=phase,message=message)
     if action=="download":
-        if candidate.get("kind")!="release":
-            raise RuntimeError("Это не выпуск.")
+        if candidate.get("raw") or len(args)!=3 or candidate.get("sha")!=args[1] or candidate.get("artifact")!=args[2]:
+            raise RuntimeError("Выбранный выпуск изменился или уже скачан.")
         exact_release(candidate)
         result=fetch_apk(candidate)
-        save(candidate=result,phase="raw",message="Артефакт CI проверен. Подпишите локально.")
+        record(result,"raw","Артефакт CI проверен. Подпишите локально.")
     elif action=="sign":
-        if not candidate.get("raw"):
-            raise RuntimeError("Сначала подготовьте APK.")
+        if not candidate.get("raw") or candidate.get("raw_sha")!=args[1] or candidate.get("signed_sha"):
+            raise RuntimeError("Исходный APK изменился или уже подписан.")
         result=sign(candidate)
-        save(candidate=result,phase="signed",message="Подпись проверена, release.json готов.")
-    elif action=="tested":
-        path,data=signed(candidate)
-        save(candidate=dict(candidate,tested_sha=data["sha256"]),phase="tested",
-             message="Ручная приёмка именно этого APK отмечена.")
-    elif action in ("draft","publish"):
-        if candidate.get("kind")!="release":
-            raise RuntimeError("Тестовые сборки нельзя публиковать.")
+        record(result,"signed","Подпись проверена, release.json готов.")
+    elif action in ("tested","draft","publish"):
+        if not candidate.get("signed_sha") or candidate["signed_sha"]!=args[1]:
+            raise RuntimeError("Подписанный APK изменился. Проверьте выбранный выпуск.")
+        if action=="tested":
+            path,data=signed(candidate)
+            record(dict(candidate,tested_sha=data["sha256"]),"tested","Ручная приёмка именно этого APK отмечена.")
+            return
         exact_release(candidate)
         check_tag(candidate)
         path,data=signed(candidate)
@@ -435,27 +446,25 @@ def perform(action,args):
         if action=="draft":
             if json.loads((path.parent/"release.json").read_text())!=data:
                 raise RuntimeError("release.json изменился.")
-            notes=args[0].strip()
+            notes=args[2].strip() if len(args)==3 else ""
             if not notes or len(notes)>4000:
                 raise RuntimeError("Введите описание изменений (до 4000 символов).")
             existing=[x for x in api("/releases?per_page=100") if x.get("tag_name")==candidate["tag"]]
             if not existing:
                 command(["gh","release","create",candidate["tag"],path,path.parent/"release.json","-R",REPO,
                          "--draft","--target",candidate["sha"],"--title","OMA Another "+candidate["version"]+" — Build "+str(candidate["code"]),
-                         "--notes",notes],timeout=900)
-            # Resume only an exactly matching draft; never overwrite assets.
+                         "--notes="+notes],timeout=900)
             row=verify_draft(candidate)
-            save(candidate=dict(candidate,draft_id=str(row["id"])),phase="draft",message="Черновик создан, оба файла сверены. Публикация отдельно.")
+            record(dict(candidate,draft_id=str(row["id"])),"draft","Черновик создан, оба файла сверены. Публикация отдельно.")
         else:
             if not candidate.get("draft_id"):
                 raise RuntimeError("Сначала подготовьте и проверьте черновик.")
             verify_draft(candidate)
-            # No automatic publication; only the explicit second user action reaches here.
             command(["gh","release","edit",candidate["tag"],"-R",REPO,"--draft=false","--latest"],timeout=120)
             row=release_row(candidate)
             if row.get("draft") or row.get("prerelease") or str(row.get("id"))!=candidate["draft_id"]:
                 raise RuntimeError("Статус публикации не подтверждён. Проверьте GitHub.")
-            save(phase="published",message="GitHub подтвердил публикацию. Обновление через OMA Update.")
+            record(dict(candidate,published=True),"published","GitHub подтвердил публикацию. Обновление через OMA Update.")
     else:
         raise RuntimeError("Неизвестная операция.")
 
@@ -482,7 +491,7 @@ def worker(action,args):
                 state=read_state()
                 with (CACHE/"history.jsonl").open("a") as log:
                     log.write(json.dumps(dict(at=int(time.time()),action=action,phase=state.get("phase"),error=state.get("error"),
-                        sha=(state.get("candidate") or {}).get("sha"),message=state.get("message")),ensure_ascii=False)+"\n")
+                        sha=(state.get(("test" if action in ("ci","local") or (action=="sign" and args[:1]==["test"]) else "release")+"_candidate") or {}).get("sha"),message=state.get("message")),ensure_ascii=False)+"\n")
 
 if __name__=="__main__":
     action=sys.argv[1]
@@ -692,7 +701,7 @@ if __name__ == '__main__':
   let nav = ["Обзор", "Разработка", "Сборки", "Upstream", "Релизы", "Журнал"]
   let wide = (screenWidth ?? 360) >= owlUiBreakpointMedium
   let busy = studio.busy == true || request != ""
-  let candidate = studio.candidate
+  let candidate = view == "Релизы" ? studio.release_candidate : studio.test_candidate
   let testCandidate = candidate.kind == "test"
   let releaseCandidate = candidate.kind == "release"
   let ready = candidate.raw != null
@@ -816,7 +825,7 @@ if __name__ == '__main__':
         Text { text: candidate.folder; style: small; color: muted }
         if !signed && !busy {
           Text { text: "Подпись выполняется в локальном терминале с вводом пароля. Команда готова; копировать её не нужно."; font: sans; color: muted }
-          Box { onTap: terminal("python -c ${sh(studioHelper)} sign", "OMA Studio · подпись"); OwlAction { label: "Подписать APK"; role: "primary" } }
+          Box { onTap: terminal("python -c ${sh(studioHelper)} sign ${sh(candidate.kind)} ${sh(candidate.raw_sha)}", "OMA Studio · подпись"); OwlAction { label: "Подписать APK"; role: "primary" } }
         }
       }
       if signed {
@@ -908,7 +917,7 @@ if __name__ == '__main__':
           if candidate.tag != null { OwlDetail { label: "Тег"; valueText: candidate.tag } }
           CandidateDetails {}
           if candidate.phase == "available" && !ready && !busy {
-            Box { onTap: { request = "download"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} download") }; OwlAction { label: "Скачать артефакт"; role: "primary" } }
+            Box { onTap: { request = "download"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} download release ${sh(candidate.sha)} ${sh(candidate.artifact)}") }; OwlAction { label: "Скачать артефакт"; role: "primary" } }
           }
           if signed && !accepted && !busy {
             OwlDialogHeading { label: "Проверка на тестовом устройстве"; description: "Установите именно этот подписанный APK на отдельном телефоне, проверьте запуск и функции. Подтверждение ручное." }
@@ -917,19 +926,19 @@ if __name__ == '__main__':
             } else {
               Grid { columns: 2; gap: owlUiSpaceSm
                 Box { onTap: confirm = ""; OwlAction { label: "Отмена"; role: "secondary" } }
-                Box { onTap: { request = "tested"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} tested"); confirm = "" }; OwlAction { label: "APK проверен"; role: "primary" } }
+                Box { onTap: { request = "tested"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} tested release ${sh(candidate.signed_sha)}"); confirm = "" }; OwlAction { label: "APK проверен"; role: "primary" } }
               }
             }
           }
           if accepted { OwlFeedback { label: "Ручная приёмка отмечена"; tint: green } }
-          if accepted && candidate.draft_id == null && !busy {
+          if accepted && candidate.draft_id == null && candidate.published != true && !busy {
             Text { text: "Описание изменений"; bold: true }
             Input { text: notes; lines: 3; placeholder: "Что нового в версии"; onChange: notes = sub(value, 0, 4000) }
             if trim(notes) != "" {
-              Box { onTap: { request = "draft"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} draft ${sh(notes)}") }; OwlAction { label: "Создать черновик GitHub"; role: "primary" } }
+              Box { onTap: { request = "draft"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} draft release ${sh(candidate.signed_sha)} ${sh(notes)}") }; OwlAction { label: "Создать черновик GitHub"; role: "primary" } }
             }
           }
-          if candidate.draft_id != null && studio.phase != "published" && !busy {
+          if candidate.draft_id != null && candidate.published != true && !busy {
             Box { onTap: url("https://github.com/Xonars/dev.omalauncher-another/releases"); OwlAction { label: "Просмотреть черновик"; role: "secondary" } }
             if confirm != "publish" {
               Box { onTap: confirm = "publish"; OwlAction { label: "Опубликовать…"; role: "primary" } }
@@ -937,11 +946,11 @@ if __name__ == '__main__':
               OwlDialogHeading { label: "Выпустить стабильное обновление?"; description: "APK и release.json будут повторно сверены с черновиком. Обновление станет доступно пользователям." }
               Grid { columns: 2; gap: owlUiSpaceSm
                 Box { onTap: confirm = ""; OwlAction { label: "Отмена"; role: "secondary" } }
-                Box { onTap: { request = "publish"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} publish"); confirm = "" }; OwlAction { label: "Выпустить"; role: "danger" } }
+                Box { onTap: { request = "publish"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} publish release ${sh(candidate.signed_sha)}"); confirm = "" }; OwlAction { label: "Выпустить"; role: "danger" } }
               }
             }
           }
-          if studio.phase == "published" { OwlFeedback { label: "Опубликовано · откройте OMA Update"; tint: green } }
+          if candidate.published == true { OwlFeedback { label: "Опубликовано · откройте OMA Update"; tint: green } }
         }
       }
       if view == "Журнал" {

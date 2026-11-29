@@ -223,42 +223,53 @@ def verify_draft(candidate):
 
 def perform(action,args):
     old=read_state()
-    candidate=old.get("candidate") or {}
     if action=="check":
+        candidate=old.get("release_candidate") or {}
         live=inspect()
-        if candidate.get("kind")=="release" and candidate.get("raw") and all(live.get(k)==candidate.get(k) for k in ("sha","version","code","artifact","digest")):
+        same=all(live.get(k)==candidate.get(k) for k in ("sha","version","code","artifact","digest"))
+        published=candidate.get("published") and live.get("sha")==candidate.get("sha") and live.get("code")==candidate.get("code")
+        if (candidate.get("raw") and same) or published:
             save(message="Выпуск и артефакт не изменились.")
         else:
-            save(candidate=dict(live,kind="release",source="ci"),message=live["message"],phase="checked")
+            save(release_candidate=dict(live,kind="release",source="ci"),message=live["message"],phase="checked")
         return
     if action in ("ci","local"):
         candidate=resolve_ref(*args)
         if action=="ci":
             candidate=select_ci(candidate)
-        save(candidate={},phase="preparing",message="Подготовка тестовой сборки")
+        save(phase="preparing",message="Подготовка тестовой сборки")
         result=fetch_apk(candidate) if action=="ci" else local_build(candidate)
-        save(candidate=result,phase="raw",message="Тестовый APK подготовлен. Не устанавливается на текущий телефон.")
+        save(test_candidate=result,phase="raw",message="Тестовый APK подготовлен. Не устанавливается на текущий телефон.")
         return
-    if candidate.get("kind") not in ("release","test"):
+    if len(args)<2 or args[0] not in ("release","test"):
         raise RuntimeError("Сначала выберите сборку.")
+    kind=args[0]
+    if action!="sign" and kind!="release":
+        raise RuntimeError("Тестовые сборки нельзя публиковать.")
+    key=kind+"_candidate"
+    candidate=old.get(key) or {}
+    if candidate.get("kind")!=kind or candidate.get("published"):
+        raise RuntimeError("Сборка отсутствует или уже опубликована.")
+    def record(result,phase,message):
+        save(**{key:result},phase=phase,message=message)
     if action=="download":
-        if candidate.get("kind")!="release":
-            raise RuntimeError("Это не выпуск.")
+        if candidate.get("raw") or len(args)!=3 or candidate.get("sha")!=args[1] or candidate.get("artifact")!=args[2]:
+            raise RuntimeError("Выбранный выпуск изменился или уже скачан.")
         exact_release(candidate)
         result=fetch_apk(candidate)
-        save(candidate=result,phase="raw",message="Артефакт CI проверен. Подпишите локально.")
+        record(result,"raw","Артефакт CI проверен. Подпишите локально.")
     elif action=="sign":
-        if not candidate.get("raw"):
-            raise RuntimeError("Сначала подготовьте APK.")
+        if not candidate.get("raw") or candidate.get("raw_sha")!=args[1] or candidate.get("signed_sha"):
+            raise RuntimeError("Исходный APK изменился или уже подписан.")
         result=sign(candidate)
-        save(candidate=result,phase="signed",message="Подпись проверена, release.json готов.")
-    elif action=="tested":
-        path,data=signed(candidate)
-        save(candidate=dict(candidate,tested_sha=data["sha256"]),phase="tested",
-             message="Ручная приёмка именно этого APK отмечена.")
-    elif action in ("draft","publish"):
-        if candidate.get("kind")!="release":
-            raise RuntimeError("Тестовые сборки нельзя публиковать.")
+        record(result,"signed","Подпись проверена, release.json готов.")
+    elif action in ("tested","draft","publish"):
+        if not candidate.get("signed_sha") or candidate["signed_sha"]!=args[1]:
+            raise RuntimeError("Подписанный APK изменился. Проверьте выбранный выпуск.")
+        if action=="tested":
+            path,data=signed(candidate)
+            record(dict(candidate,tested_sha=data["sha256"]),"tested","Ручная приёмка именно этого APK отмечена.")
+            return
         exact_release(candidate)
         check_tag(candidate)
         path,data=signed(candidate)
@@ -267,27 +278,25 @@ def perform(action,args):
         if action=="draft":
             if json.loads((path.parent/"release.json").read_text())!=data:
                 raise RuntimeError("release.json изменился.")
-            notes=args[0].strip()
+            notes=args[2].strip() if len(args)==3 else ""
             if not notes or len(notes)>4000:
                 raise RuntimeError("Введите описание изменений (до 4000 символов).")
             existing=[x for x in api("/releases?per_page=100") if x.get("tag_name")==candidate["tag"]]
             if not existing:
                 command(["gh","release","create",candidate["tag"],path,path.parent/"release.json","-R",REPO,
                          "--draft","--target",candidate["sha"],"--title","OMA Another "+candidate["version"]+" — Build "+str(candidate["code"]),
-                         "--notes",notes],timeout=900)
-            # Resume only an exactly matching draft; never overwrite assets.
+                         "--notes="+notes],timeout=900)
             row=verify_draft(candidate)
-            save(candidate=dict(candidate,draft_id=str(row["id"])),phase="draft",message="Черновик создан, оба файла сверены. Публикация отдельно.")
+            record(dict(candidate,draft_id=str(row["id"])),"draft","Черновик создан, оба файла сверены. Публикация отдельно.")
         else:
             if not candidate.get("draft_id"):
                 raise RuntimeError("Сначала подготовьте и проверьте черновик.")
             verify_draft(candidate)
-            # No automatic publication; only the explicit second user action reaches here.
             command(["gh","release","edit",candidate["tag"],"-R",REPO,"--draft=false","--latest"],timeout=120)
             row=release_row(candidate)
             if row.get("draft") or row.get("prerelease") or str(row.get("id"))!=candidate["draft_id"]:
                 raise RuntimeError("Статус публикации не подтверждён. Проверьте GitHub.")
-            save(phase="published",message="GitHub подтвердил публикацию. Обновление через OMA Update.")
+            record(dict(candidate,published=True),"published","GitHub подтвердил публикацию. Обновление через OMA Update.")
     else:
         raise RuntimeError("Неизвестная операция.")
 
@@ -314,7 +323,7 @@ def worker(action,args):
                 state=read_state()
                 with (CACHE/"history.jsonl").open("a") as log:
                     log.write(json.dumps(dict(at=int(time.time()),action=action,phase=state.get("phase"),error=state.get("error"),
-                        sha=(state.get("candidate") or {}).get("sha"),message=state.get("message")),ensure_ascii=False)+"\n")
+                        sha=(state.get(("test" if action in ("ci","local") or (action=="sign" and args[:1]==["test"]) else "release")+"_candidate") or {}).get("sha"),message=state.get("message")),ensure_ascii=False)+"\n")
 
 if __name__=="__main__":
     action=sys.argv[1]
