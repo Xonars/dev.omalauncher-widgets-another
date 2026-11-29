@@ -301,7 +301,7 @@ def fetch_apk(candidate):
     return dict(candidate,folder=str(folder),raw=str(raw),raw_sha=digest(raw))
 
 def build_environment(folder, environ=None):
-    """Only the child build environment is changed; never edit selected Git sources."""
+    # Only the child build environment is changed; never edit selected Git sources.
     env = dict(os.environ if environ is None else environ)
     env.update(GIT_TERMINAL_PROMPT="0", HOST="0")
     paths = [p for p in env.get("PATH", os.defpath).split(os.pathsep) if p and os.path.isabs(p)]
