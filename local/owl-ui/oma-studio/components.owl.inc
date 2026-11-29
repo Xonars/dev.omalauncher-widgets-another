@@ -2,7 +2,7 @@
     Spacer { height: owlUiRuleWidth; fill: width; background: alpha(muted, 0.35) }
   }
   component OwlHeading(context, label) {
-    Column { fill: width; gap: 5
+    Column { fill: width; gap: 3
       Text { text: context; font: mono; fontSize: 11; color: accent }
       Text { font: sans; text: label; fontSize: owlUiTextTitle; bold: true; color: foreground }
       OwlRule {}
@@ -70,7 +70,7 @@
   }
   component OwlMetric(label, valueText, tint) {
     Column { fill: width; gap: 4
-      Text { text: valueText; font: mono; fontSize: 28; color: tint }
+      Text { text: valueText; font: mono; fontSize: 23; color: tint }
       Text { text: label; font: sans; fontSize: 12; color: muted }
     }
   }
