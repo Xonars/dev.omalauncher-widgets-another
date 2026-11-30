@@ -169,6 +169,23 @@ def publish_regular(staged, destination):
     if destination.is_symlink() or not destination.is_file():
         raise ValueError("Не удалось сохранить обычный файл.")
 
+def copy_regular(source, destination, expected_sha):
+    # Read actual guest bytes into a newly created regular file. In particular,
+    # do not propagate legacy PRoot link2symlink links into Android-visible APKs.
+    created = False
+    try:
+        with source.open("rb") as inp, destination.open("xb") as out:
+            created = True
+            shutil.copyfileobj(inp,out,1024*1024)
+            out.flush()
+            os.fsync(out.fileno())
+        if destination.is_symlink() or not destination.is_file() or file_digest(destination) != expected_sha:
+            raise ValueError("Копия APK не прошла проверку SHA-256.")
+    except BaseException:
+        if created:
+            destination.unlink(missing_ok=True)
+        raise
+
 def create_key(directory,key,package):
     private_dir(directory)
     with tempfile.TemporaryDirectory(dir=directory) as tmp:
@@ -217,13 +234,13 @@ def sign(raw,sha):
             atomic_json(pin,dict(package=package,certificate=after["signer"]))
         final = outdir/(package+"-"+str(before["code"])+"-"+uuid.uuid4().hex[:8]+".apk")
         sha_out = file_digest(signed)
-        publish_regular(signed,final)
+        copy_regular(signed,final,sha_out)
     # Verify the durable pathname only AFTER TemporaryDirectory has cleaned up.
     if not final.is_file() or final.is_symlink() or file_digest(final) != sha_out:
         raise ValueError("Подписанный APK не сохранился после очистки временных файлов.")
     verify_same(before,inspect_apk(final,sdk),after["signer"])
     return dict(ok=True,busy=False,message="APK подписан и проверен.",source=str(original),source_sha=sha,
-                output=str(final),sha=sha_out,package=package,code=before["code"],version=before["version"],
+                output=str(final),output_size=final.stat().st_size,sha=sha_out,package=package,code=before["code"],version=before["version"],
                 signer=after["signer"],key=str(key),operation=uuid.uuid4().hex)
 
 def installer_error(detail):
@@ -256,12 +273,18 @@ def install(operation):
     helper = shutil.which("omalauncher-install")
     if not helper:
         raise ValueError("Не найден omalauncher-install. Проверьте версию OMA Another и Linux-окружение.")
-    try:
-        result = subprocess.run([helper,str(path),"OMA Key"],timeout=690,capture_output=True,text=True)
-    except subprocess.TimeoutExpired as exc:
-        raise ValueError("Результат установки неизвестен. Проверьте Android перед повтором.") from exc
-    if result.returncode:
-        raise ValueError(installer_error(result.stderr.strip() or result.stdout.strip()))
+    # The previously successful device workaround was a fresh byte-for-byte copy.
+    # Do that automatically, including for results signed by version 0.1.0.
+    with tempfile.TemporaryDirectory(prefix="install-",dir=private_dir(OUTPUT)) as tmp:
+        handoff=Path(tmp)/"candidate.apk"
+        copy_regular(path,handoff,current["sha"])
+        verify_same(current,inspect_apk(handoff,tools()),expected)
+        try:
+            result = subprocess.run([helper,str(handoff),"OMA Key"],timeout=690,capture_output=True,text=True)
+        except subprocess.TimeoutExpired as exc:
+            raise ValueError("Результат установки неизвестен. Проверьте Android перед повтором.") from exc
+        if result.returncode:
+            raise ValueError(installer_error(result.stderr.strip() or result.stdout.strip()))
     return "Android подтвердил успешную установку."
 
 def run_install(operation):
@@ -306,12 +329,32 @@ def inspect(raw):
     return dict(data,ok=True,request=raw,path=str(path),sha=file_digest(path),key_exists=key.is_file(),expected=expected,
                 size=round(path.stat().st_size/1048576,1))
 
+def output_status(data):
+    data=dict(data)
+    data["backend_version"]="0.1.2"
+    data["output_available"]=False
+    if not data.get("ok") or not data.get("output"):
+        return data
+    try:
+        raw=Path(data["output"])
+        path=source_apk(str(raw))
+        if raw.parent.resolve()!=OUTPUT.resolve():
+            raise ValueError("Путь вне каталога OMA-Key.")
+        if data.get("output_size") is not None and path.stat().st_size!=data["output_size"]:
+            raise ValueError("Размер APK изменился.")
+        # Legacy PRoot links may be readable in Linux; installation always copies.
+        data["output_available"]=True
+        data["output_path"]=str(raw)
+    except (OSError,ValueError) as exc:
+        data["output_problem"]="Сохранённый результат устарел: файл APK отсутствует или недоступен. "+str(exc)
+    return data
+
 def status():
     with LOCK.open("a") as lock:
         try:
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:
-            return read_json(STATE,{"busy":True})
+            return output_status(read_json(STATE,{"busy":True}))
         data=read_json(STATE,{})
         if data.get("busy"):
             data=dict(busy=False,ok=False,message="Подпись прервана. Ключ не удалён.")
@@ -319,12 +362,7 @@ def status():
         elif data.get("install_state") == "waiting":
             data=dict(data,install_state="unknown",install_message="Операция прервана. Результат установки неизвестен; проверьте Android.")
             atomic_json(STATE,data)
-        if data.get("ok") and data.get("output"):
-            try:
-                data["output_available"] = Path(data["output"]).is_file()
-            except (OSError,ValueError):
-                data["output_available"] = False
-        return data
+        return output_status(data)
 
 def keys_status():
     rows=[]
@@ -353,15 +391,15 @@ def main():
         with LOCK.open("a") as lock:
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
             if action=="sign":
-                save(busy=True,ok=False,message="Подпись в терминале…")
+                save(busy=True,ok=False,source=sys.argv[2],source_sha=sys.argv[3],message="Подпись в терминале…")
                 try:
                     data=sign(sys.argv[2],sys.argv[3])
                     atomic_json(STATE,data)
                     print(data["message"])
                     print(data["output"])
                 except (Exception,KeyboardInterrupt) as exc:
-                    save(ok=False,busy=False,message="Подпись не завершена: "+str(exc))
-                    print("Подпись не завершена. Проверьте APK, пароль и SDK.")
+                    save(ok=False,busy=False,source=sys.argv[2],source_sha=sys.argv[3],message="Подпись не завершена: "+str(exc))
+                    print("Подпись не завершена: "+str(exc),flush=True)
                     sys.exit(1)
             elif action=="install":
                 print(run_install(sys.argv[2]))

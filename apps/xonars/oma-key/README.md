@@ -12,3 +12,6 @@
 Установка выполняется отдельным процессом и ждёт конечный результат системного установщика до 690 секунд (встроенный мост — до 660 секунд). Статус и текст ошибки сохраняются отдельно от проверенной подписи; APK и ключ не меняются. При конфликте подписей или downgrade выводится диагностика. При прерывании результат неизвестен — проверить Android перед повтором. Нужна ручная приёмка на устройстве.
 
 PRoot compatibility: publish regular APK/key files by same-filesystem rename rather than os.link (link2symlink). Check signed output after staging directory cleanup. Existing keys are never replaced; if a prior key is missing, restore the original backup instead of creating a replacement. A missing output can be rebuilt from the original CI APK with the existing key. Root cause on the physical phone still needs confirmation.
+
+## 0.1.2
+Distinguish historical signing result from selected APK and current file availability. Show backend version and exact version/code of last result. Publish signed APK as a fresh regular byte copy; for Android handoff always create a fresh verified copy (the workaround already confirmed on the phone). Keys unchanged; missing APK does not create or reset a key. Physical device retest still required.
