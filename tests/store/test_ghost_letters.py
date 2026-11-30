@@ -1138,7 +1138,7 @@ class GhostLettersRules(unittest.TestCase):
         for path in (ROOT / "local/phone-widgets/ghost-letters.owl",
                      ROOT / "apps/xonars/ghost-letters/app.owl"):
             source = path.read_text()
-            for marker in ("Выбери карту для письма", "Сброс (необяз.)",
+            for marker in ("Выбери карту для письма", "Сброс · необяз.",
                            "Сначала выбери письмо", "Отправить: ${mailCard.label}",
                            "Что хочешь проверить? · необязательно",
                            "ТВОЙ ХОД · ПИСЬМО", "compactLiveCard"):
