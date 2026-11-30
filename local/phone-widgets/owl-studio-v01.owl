@@ -1,7 +1,7 @@
 app "OWL Studio" {
-  meta { owl: 18; version: "0.1"; description: "Конструктор OWL: проекты, дерево и безопасные свойства"; license: "MIT" }
+  meta { owl: 18; version: "0.1.2"; description: "Конструктор OWL: проекты, дерево и безопасные свойства"; license: "MIT" }
   requires { pacman: ["python"] }
-  icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x=".5" y=".5" width="47" height="47" rx="9" fill="#19191d"/><rect x=".5" y=".5" width="47" height="47" rx="9" fill="currentColor" fill-opacity=".30" stroke="currentColor" stroke-opacity=".78"/><defs><g id="symbol"><rect x="4" y="7" width="40" height="34" rx="4"/><path d="M4 16h40M16 16v25m7-19h14v12H23z"/></g></defs><g transform="translate(5.28 5.28) scale(0.780)" fill="none" stroke="#faf8f3" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.21"><use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#symbol"/></g><g transform="translate(5.28 5.28) scale(0.780)" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.21" opacity=".16"><use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#symbol"/></g></svg>"""
+  icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#241D2B"/><circle cx="32" cy="32" r="23" fill="#34303D"/><rect x="10" y="14" width="44" height="36" rx="4" fill="#E9C299"/><rect x="14" y="23" width="36" height="23" rx="2" fill="#504954"/><rect x="17" y="26" width="10" height="17" rx="2" fill="#A3B4A0"/><rect x="30" y="26" width="17" height="8" rx="2" fill="#D99175"/><rect x="30" y="37" width="17" height="6" rx="2" fill="#F0D5AD"/><circle cx="16" cy="18.5" r="1.5" fill="#8A5B56"/><circle cx="21" cy="18.5" r="1.5" fill="#8A5B56"/></svg>"""
   state projectId = "" persist
   state nodeId = "n0"
   state tab = "projects"

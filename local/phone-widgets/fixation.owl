@@ -1,10 +1,10 @@
 app "Фиксация" {
- meta { owl:19; description:"Мрачная история о памяти и версиях реальности. Эпизод I: Семь исправлений."; version:"0.8"; category:"games" }
+  icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#241D2B"/><circle cx="32" cy="32" r="23" fill="#3D313A"/><path d="M17 12h23l9 9v32H17z" fill="#AD7D67"/><path d="M14 9h25l10 10v31H14z" fill="#EBC99D"/><path d="M39 9v10h10z" fill="#B38670"/><path d="M22 25h16m-16 6h12" stroke="#8B6259" stroke-width="3" stroke-linecap="round"/><path d="M25 43v-6m0 3 11-3v-3" fill="none" stroke="#58434A" stroke-width="3"/><g fill="#58434A"><circle cx="25" cy="36" r="3"/><circle cx="25" cy="44" r="3"/><circle cx="36" cy="34" r="3"/></g></svg>"""
+ meta { owl:19; description:"Мрачная история о памяти и версиях реальности. Эпизод I: Семь исправлений."; version: "0.8.2"; category:"games" }
  title:""
  statusBar:false
  fps:20
  requires { pacman:["nodejs","git","util-linux","coreutils"] }
- icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x=".5" y=".5" width="47" height="47" rx="9" fill="#19191d"/><rect x=".5" y=".5" width="47" height="47" rx="9" fill="currentColor" fill-opacity=".30" stroke="currentColor" stroke-opacity=".78"/><defs><g id="symbol"><path d="M10 4h20l8 8v32H10zM29 4v10h9M17 21h14M17 28h8M19 35v5m0-3h11v-5"/><circle cx="19" cy="33" r="2"/><circle cx="30" cy="30" r="2"/></g></defs><g transform="translate(5.28 5.28) scale(0.780)" fill="none" stroke="#faf8f3" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.21"><use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#symbol"/></g><g transform="translate(5.28 5.28) scale(0.780)" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.21" opacity=".16"><use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#symbol"/></g></svg>"""
  state world = null
  state loaded = false
  state request = null

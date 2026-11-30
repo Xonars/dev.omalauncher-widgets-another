@@ -51,9 +51,9 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/180b
 """
   let storeInstall = "python -c ${sh(storeBootstrap)}"
 
-  meta { owl: 11; version: "2.3.1"; description: "Витрина возможностей OMA Another: обзор, новые функции, инструкции · ресурсы при первом запуске"; category: "productivity" ; license: "MIT" }
+  meta { owl: 11; version: "2.3.2"; description: "Витрина возможностей OMA Another: обзор, новые функции, инструкции · ресурсы при первом запуске"; category: "productivity" ; license: "MIT" }
   requires { pacman: ["python"] }
-  icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x=".5" y=".5" width="47" height="47" rx="9" fill="#19191d"/><rect x=".5" y=".5" width="47" height="47" rx="9" fill="currentColor" fill-opacity=".30" stroke="currentColor" stroke-opacity=".78"/><defs><g id="symbol"><rect x="6" y="6" width="36" height="13" rx="3"/><rect x="6" y="26" width="14" height="16" rx="3"/><rect x="27" y="26" width="15" height="16" rx="3"/></g></defs><g transform="translate(3.39 3.39) scale(0.859)" fill="none" stroke="#faf8f3" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.91"><use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#symbol"/></g><g transform="translate(3.39 3.39) scale(0.859)" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.91" opacity=".16"><use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#symbol"/></g></svg>"""
+  icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#241D2B"/><circle cx="32" cy="32" r="23" fill="#303D43"/><rect x="11" y="13" width="42" height="39" rx="5" fill="#DDB68E"/><rect x="15" y="17" width="34" height="10" rx="2" fill="#536E66"/><rect x="15" y="31" width="15" height="17" rx="2" fill="#94726C"/><rect x="34" y="31" width="15" height="17" rx="2" fill="#F5DAB1"/><path d="m45 8 2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="#F8E3B8"/></svg>"""
 
 
   title: selected != "" ? (fullShot ? "Скриншот" : (current.title ?? "Возможность")) : "OMA Another Features"

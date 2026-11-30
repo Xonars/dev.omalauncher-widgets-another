@@ -1,4 +1,5 @@
 app "GitWorld" {
+  icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#241D2B"/><circle cx="32" cy="32" r="23" fill="#303C42"/><circle cx="32" cy="32" r="20" fill="#73978D"/><path d="M14 26h36M14 38h36M32 13q-15 19 0 38m0-38q15 19 0 38" fill="none" stroke="#A6BAA3" stroke-width="2.5"/><path d="M24 41V24m0 10 15-10v-4" fill="none" stroke="#F1D0A0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><g fill="#F1D0A0"><circle cx="24" cy="23" r="5"/><circle cx="24" cy="42" r="5"/><circle cx="39" cy="20" r="5"/></g></svg>"""
   // Fixed SHA-256 resource package; installed only inside this entry's private directory.
   let storeBootstrap = """
 # Template embedded in store OWL. Packages are fixed and SHA-256 verified.
@@ -51,11 +52,10 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/cbc4
 """
   let storeInstall = "python -c ${sh(storeBootstrap)}"
 
- meta { owl: 19; description: "Мир в файлах. Ветки как параллельные реальности. Настоящий Git. · ресурсы при первом запуске"; version: "0.3.1"; category: "games" ; license: "MIT" }
+ meta { owl: 19; description: "Мир в файлах. Ветки как параллельные реальности. Настоящий Git. · ресурсы при первом запуске"; version: "0.3.2"; category: "games" ; license: "MIT" }
  title: ""
  statusBar: false
  fps: 15
- icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x=".5" y=".5" width="47" height="47" rx="9" fill="#19191d"/><rect x=".5" y=".5" width="47" height="47" rx="9" fill="currentColor" fill-opacity=".30" stroke="currentColor" stroke-opacity=".78"/><defs><g id="symbol"><circle cx="24" cy="24" r="19"/><path d="M7 17h11l5 8-5 6v10M27 6l-3 9 9 6 9-3M28 31l7-4 7 7"/></g></defs><g transform="translate(4.38 4.38) scale(0.817)" fill="none" stroke="#faf8f3" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.06"><use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#symbol"/></g><g transform="translate(4.38 4.38) scale(0.817)" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.06" opacity=".16"><use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#symbol"/></g></svg>"""
  requires { pacman: ["python", "nodejs", "git", "util-linux"] }
  state world = null
  state response = ""

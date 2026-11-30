@@ -78,7 +78,7 @@ class StudioTest(unittest.TestCase):
 
     def test_guided_workflow_layout(self):
         source=APP.read_text()
-        self.assertIn("version: \"1.2.0\"",source)
+        self.assertIn("version: \"1.2.1\"",source)
         self.assertIn("Grid { columns: 6; gap: 2",source)
         self.assertIn("currentReady && !newBuild && !testFailed",source)
         self.assertIn("Подготовить другую сборку",source)
