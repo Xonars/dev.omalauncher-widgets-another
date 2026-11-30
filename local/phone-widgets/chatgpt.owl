@@ -1,7 +1,7 @@
 app "ChatGPT" {
-  meta { owl: 18; description: "Прямой вход ChatGPT, чат и сохранение офлайн"; version: "2.0"; category: "productivity" }
+  meta { owl: 18; description: "Прямой вход ChatGPT, чат и сохранение офлайн"; version: "2.0.2"; category: "productivity" }
   title: ""
-  icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x=".5" y=".5" width="47" height="47" rx="9" fill="#19191d"/><rect x=".5" y=".5" width="47" height="47" rx="9" fill="currentColor" fill-opacity=".30" stroke="currentColor" stroke-opacity=".78"/><defs><g id="symbol"><path d="M27 7H10a6 6 0 0 0-6 6v19a6 6 0 0 0 6 6h4v7l10-7h14a6 6 0 0 0 6-6V22M13 19h11M13 27h18"/><path d="m36 3 2.5 7.5L46 13l-7.5 2.5L36 23l-2.5-7.5L26 13l7.5-2.5Z"/></g></defs><g transform="translate(5.36 6.11) scale(0.746)" fill="none" stroke="#faf8f3" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.35"><use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#symbol"/></g><g transform="translate(5.36 6.11) scale(0.746)" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.35" opacity=".16"><use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#symbol"/></g></svg>"""
+  icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#241D2B"/><circle cx="32" cy="32" r="23" fill="#3A333D"/><path d="M12 17h33q6 0 6 6v17q0 6-6 6H29L17 54V46h-5q-4 0-4-5V22q0-5 4-5z" fill="#D8BA92"/><path d="M17 29h18m-18 7h12" fill="none" stroke="#69504E" stroke-width="4" stroke-linecap="round"/><path d="m45 9 3 8 8 3-8 3-3 8-3-8-8-3 8-3z" fill="#F8E6BD"/></svg>"""
   state view = "account" persist
   state selected = "" persist
   state draft = ""

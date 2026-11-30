@@ -1,9 +1,9 @@
 app "OMA · Studio" {
-  meta { owl: 18; version: "1.2.0"; description: "Development and release center for OMA Another"; license: "MIT"; category: "dev" }
+  meta { owl: 18; version: "1.2.1"; description: "Development and release center for OMA Another"; license: "MIT"; category: "dev" }
   title: "OMA · Studio"
   back: view != "Обзор"
   onBack: { view = "Обзор"; confirm = ""; showDetails = false; showSteps = false; newBuild = false }
-  icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="40" height="38" rx="5"/><path d="m12 15 8 7-8 7m14 0h10M5 11h38"/></svg>"""
+  icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#241D2B"/><circle cx="32" cy="32" r="23" fill="#2C383E"/><rect x="10" y="15" width="44" height="35" rx="5" fill="#D6B28B"/><rect x="14" y="23" width="36" height="23" rx="2" fill="#263C40"/><circle cx="16" cy="19" r="1.5" fill="#794E4B"/><circle cx="21" cy="19" r="1.5" fill="#794E4B"/><path d="m21 28 7 6-7 6m12 0h10" fill="none" stroke="#F5D2A0" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M25 50h14v4H25z" fill="#A98067"/></svg>"""
   requires { pacman: ["python", "git", "github-cli", "bash", "coreutils", "curl", "libarchive", "make", "perl", "jdk25-openjdk", "cmake", "ninja", "glibc", "patch", "sed", "gawk", "grep", "binutils", "tar", "xz"] }
   let owlUiSpaceXs = 4
   let owlUiSpaceSm = 8

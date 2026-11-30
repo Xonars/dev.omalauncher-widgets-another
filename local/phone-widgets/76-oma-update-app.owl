@@ -11,11 +11,11 @@ app "OMA · обновление" {
   let owlUiRuleWidth = 1
   let owlUiBreakpointMedium = 600
   let owlUiBreakpointExpanded = 840
-  meta { owl: 10; version: "2.2.0" }
+  meta { owl: 10; version: "2.2.1" }
   title: "OMA · обновление"
   back: view != "Обновление"
   onBack: view = "Обновление"
-  icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x=".5" y=".5" width="47" height="47" rx="9" fill="#19191d"/><rect x=".5" y=".5" width="47" height="47" rx="9" fill="currentColor" fill-opacity=".30" stroke="currentColor" stroke-opacity=".78"/><defs><g id="symbol"><path d="M39 18A16 16 0 0 0 11 12L6 18m0-11v11h11M9 30a16 16 0 0 0 28 6l5-6m0 11V30H31"/></g></defs><g transform="translate(3.39 3.39) scale(0.859)" fill="none" stroke="#faf8f3" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.91"><use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#symbol"/></g><g transform="translate(3.39 3.39) scale(0.859)" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.91" opacity=".16"><use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#symbol"/></g></svg>"""
+  icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#241D2B"/><circle cx="32" cy="32" r="23" fill="#383139"/><path d="M15 19h34v29H15z" fill="#A97965"/><path d="m15 19 7-6h20l7 6z" fill="#F4D3A5"/><rect x="19" y="21" width="26" height="23" rx="3" fill="#DBAD80"/><path d="M23 31a10 10 0 0 1 17-5l2 3m0-7v7h-7M41 35a10 10 0 0 1-17 5l-2-3m0 7v-7h7" fill="none" stroke="#493B43" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>"""
   requires { pacman: ["python", "git", "patch", "curl", "libarchive", "make", "perl", "jdk25-openjdk", "bash", "coreutils", "sed", "gawk", "grep", "binutils", "cmake", "ninja", "glibc"] }
   source sys = android.system every 1m
   source now = clock every 1s

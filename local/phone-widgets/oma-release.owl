@@ -1,7 +1,7 @@
 app "OMA · релиз" {
-  meta { owl: 10; description: "Проверка CI и подготовка выпуска APK OMA Another"; version: "1.1.0"; license: "MIT"; category: "dev" }
+  meta { owl: 10; description: "Проверка CI и подготовка выпуска APK OMA Another"; version: "1.1.2"; license: "MIT"; category: "dev" }
   title: "OMA · релиз"
-  icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 24 8l19 11v22H5zM5 19l19 10 19-10M24 29v12M24 3v16m-6-6 6 6 6-6"/><path d="m30 34 3 3 6-6"/></svg>"""
+  icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#241D2B"/><circle cx="32" cy="32" r="23" fill="#39323E"/><path d="m11 25 21-11 21 11v21L32 56 11 46z" fill="#CB9773"/><path d="m11 25 21 11 21-11-21-11z" fill="#F4D3A5"/><path d="M32 36v20l21-10V25z" fill="#A66F60"/><path d="m22 20 21 11v9l-7 3v-9L15 24z" fill="#F7E4C2"/><circle cx="47" cy="46" r="10" fill="#526E64"/><path d="m42 46 3 3 6-7" fill="none" stroke="#F6E0B4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>"""
   requires { pacman: ["python", "github-cli"] }
   let inspector = """
 import base64

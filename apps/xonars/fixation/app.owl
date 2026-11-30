@@ -1,4 +1,5 @@
 app "Фиксация" {
+  icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#241D2B"/><circle cx="32" cy="32" r="23" fill="#3D313A"/><path d="M17 12h23l9 9v32H17z" fill="#AD7D67"/><path d="M14 9h25l10 10v31H14z" fill="#EBC99D"/><path d="M39 9v10h10z" fill="#B38670"/><path d="M22 25h16m-16 6h12" stroke="#8B6259" stroke-width="3" stroke-linecap="round"/><path d="M25 43v-6m0 3 11-3v-3" fill="none" stroke="#58434A" stroke-width="3"/><g fill="#58434A"><circle cx="25" cy="36" r="3"/><circle cx="25" cy="44" r="3"/><circle cx="36" cy="34" r="3"/></g></svg>"""
   // Fixed SHA-256 resource package; installed only inside this entry's private directory.
   let storeBootstrap = """
 # Template embedded in store OWL. Packages are fixed and SHA-256 verified.
@@ -51,7 +52,7 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/f1ed
 """
   let storeInstall = "python -c ${sh(storeBootstrap)}"
 
- meta { owl:19; description:"Мрачная история о памяти и версиях реальности. Эпизод I: Семь исправлений. · ресурсы при первом запуске"; version:"0.8.1"; category:"games" ; license: "MIT" }
+ meta { owl:19; description:"Мрачная история о памяти и версиях реальности. Эпизод I: Семь исправлений. · ресурсы при первом запуске"; version: "0.8.2"; category:"games" ; license: "MIT" }
  title:""
  statusBar:false
  fps:20

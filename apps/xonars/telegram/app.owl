@@ -51,10 +51,10 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/0876
 """
   let storeInstall = "python -c ${sh(storeBootstrap)}"
 
-  meta { owl: 18; description: "Чаты, фотографии и сообщения Telegram · ресурсы при первом запуске"; version: "1.5.1" ; license: "MIT"; category: "system" }
+  meta { owl: 18; description: "Чаты, фотографии и сообщения Telegram · ресурсы при первом запуске"; version: "1.5.2" ; license: "MIT"; category: "system" }
   requires { pacman: ["python-pip", "python-qrcode", "python"] }
   title: selected == 0 ? "Telegram" : chatName
-  icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x=".5" y=".5" width="47" height="47" rx="9" fill="#19191d"/><rect x=".5" y=".5" width="47" height="47" rx="9" fill="currentColor" fill-opacity=".30" stroke="currentColor" stroke-opacity=".78"/><defs><g id="symbol"><path d="M4 21 43 5l-8 38-12-12-8 7V26L35 13 19 29"/></g></defs><g transform="translate(5.24 4.85) scale(0.798)" fill="none" stroke="#faf8f3" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.13"><use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#symbol"/></g><g transform="translate(5.24 4.85) scale(0.798)" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.13" opacity=".16"><use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#symbol"/></g></svg>"""
+  icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#241D2B"/><circle cx="32" cy="32" r="23" fill="#303C46"/><circle cx="32" cy="32" r="21" fill="#789993"/><path d="m14 29 37-14-10 34-12-12-7 7 2-12z" fill="#EAC9A0"/><path d="m24 32 23-13-18 18-7 7z" fill="#AB806C"/><path d="m29 37 12 12 10-34z" fill="#F5DBB1"/></svg>"""
   state cacheResult = ""
   state clearingCache = false
   state photoOpen = ""
