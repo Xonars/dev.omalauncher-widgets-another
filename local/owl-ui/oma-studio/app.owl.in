@@ -1,5 +1,5 @@
 app "OMA · Studio" {
-  meta { owl: 18; version: "1.2.1"; description: "Development and release center for OMA Another"; license: "MIT"; category: "dev" }
+  meta { owl: 18; version: "1.2.2"; description: "Development and release center for OMA Another"; license: "MIT"; category: "dev" }
   title: "OMA · Studio"
   back: view != "Обзор"
   onBack: { view = "Обзор"; confirm = ""; showDetails = false; showSteps = false; newBuild = false }
@@ -300,7 +300,7 @@ app "OMA · Studio" {
         ActiveOperation {}
         if !releaseCandidate || (candidate.phase != "available" && candidate.published != true) { if !busy { Box { onTap: { request = "check"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} check") }; OwlAction { label: "Проверить main"; role: "primary" } } } }
         if releaseCandidate {
-          if candidate.latest != null { OwlDetail { label: "Опубликован Build"; valueText: str(candidate.latest) } }
+          if candidate.latest != null { OwlDetail { label: "Опубликованный versionCode"; valueText: str(candidate.latest) } }
           if candidate.tag != null { OwlDetail { label: "Тег"; valueText: candidate.tag } }
           if candidate.message != null && !ready { Text { text: candidate.message; font: sans; fontSize: 12; color: muted } }
           if candidate.phase == "available" && !ready && !busy {

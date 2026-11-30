@@ -78,7 +78,7 @@ class StudioTest(unittest.TestCase):
 
     def test_guided_workflow_layout(self):
         source=APP.read_text()
-        self.assertIn("version: \"1.2.1\"",source)
+        self.assertIn("version: \"1.2.2\"",source)
         self.assertIn("Grid { columns: 6; gap: 2",source)
         self.assertIn("currentReady && !newBuild && !testFailed",source)
         self.assertIn("Подготовить другую сборку",source)
@@ -95,12 +95,52 @@ class StudioTest(unittest.TestCase):
 
     def test_exact_main_guard(self):
         ns=load()
-        candidate=dict(sha="a"*40,version="1.12.2",code=77,artifact="4",digest="b"*64)
+        candidate=dict(sha="a"*40,version="1.12.2",code=77,artifact="4",digest="b"*64,tag="v1.12.2")
         with patch.dict(ns,inspect=lambda:dict(candidate,phase="available")):
             self.assertEqual(ns["exact_release"](candidate)["sha"],candidate["sha"])
         with patch.dict(ns,inspect=lambda:dict(candidate,phase="available",sha="c"*40)):
             with self.assertRaises(RuntimeError):
                 ns["exact_release"](candidate)
+
+    def test_canonical_tag_and_legacy_history(self):
+        import base64
+        ns=load()
+        sha="a"*40
+        gradle=lambda name,code: {"content":base64.b64encode(
+            f'versionCode = {code}\nversionName = "{name}"\n'.encode()).decode()}
+        rows=[dict(tagName="v1.14.0-build78",isDraft=False,isPrerelease=False),
+              dict(tagName="v1.12.0",isDraft=False,isPrerelease=False)]
+        def api(path):
+            if path=="/branches/main": return {"commit":{"sha":sha}}
+            if path=="/commits/v1.12.0": return {"sha":"c"*40}
+            if path.endswith("c"*40): return gradle("1.12.0",74)
+            if path.endswith(sha): return gradle("1.15.0",79)
+            if path.startswith("/actions/"): return {"workflow_runs":[]}
+            raise AssertionError(path)
+        with patch.dict(ns,api=api,gh=lambda *a:rows):
+            result=ns["inspect"]()
+            self.assertEqual(result["tag"],"v1.15.0")
+            self.assertEqual(result["latest"],78)
+            rows.append(dict(tagName="v1.15.0-build79",isDraft=True,isPrerelease=False))
+            self.assertEqual(ns["inspect"]()["phase"],"blocked")
+
+    def test_cached_candidate_migrates_without_losing_signed_apk(self):
+        from unittest.mock import Mock
+        ns=load()
+        old=dict(kind="release",sha="a"*40,version="1.15.0",code=79,
+                 artifact="4",digest="b"*64,tag="v1.15.0-build79",raw="raw.apk",
+                 signed="signed.apk",signed_sha="c"*64,tested_sha="c"*64)
+        live=dict(old,tag="v1.15.0",phase="available",latest=78)
+        save=Mock()
+        with patch.dict(ns,read_state=lambda:{"release_candidate":old},inspect=lambda:live,save=save):
+            ns["perform"]("check",[])
+            self.assertEqual(save.call_args.kwargs["release_candidate"],dict(old,tag="v1.15.0",latest=78))
+            with self.assertRaises(RuntimeError):
+                ns["exact_release"](old)
+            old["draft_id"]="9"
+            with self.assertRaisesRegex(RuntimeError,"черновик"):
+                ns["perform"]("check",[])
+        self.assertIn('"--title","OMA Another "+candidate["version"],',APP.read_text())
 
     def test_branch_move_is_rejected(self):
         ns=load()

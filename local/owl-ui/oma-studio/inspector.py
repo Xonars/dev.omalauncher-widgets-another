@@ -53,9 +53,15 @@ def inspect():
     if len(rows) >= 100:
         raise RuntimeError("История релизов требует ручной проверки.")
     latest = published_build(rows)
-    result = dict(sha=sha, version=version, code=code, latest=latest, tag=f"v{version}-build{code}")
+    result = dict(sha=sha, version=version, code=code, latest=latest, tag=f"v{version}")
     if code <= latest:
         return dict(result, phase="current", message="Этот Build уже выпущен или устарел.")
+    # A version is released only once. Historical build-suffixed tags remain readable.
+    aliases = [row for row in rows if row["tagName"] == result["tag"] or
+               re.fullmatch(re.escape(result["tag"]) + r"-build[0-9]+", row["tagName"])]
+    if any(row["tagName"] != result["tag"] or not row["isDraft"] or row["isPrerelease"]
+           for row in aliases):
+        return dict(result, phase="blocked", message="Для этой версии уже есть релиз или старый черновик. Проверьте GitHub; новый выпуск требует новой версии.")
     runs = api("/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=20")["workflow_runs"]
     matching = [x for x in runs if x.get("head_sha") == sha and x.get("head_branch") == "main"
                 and x.get("event") == "push" and x.get("path") == ".github/workflows/ci.yml"
