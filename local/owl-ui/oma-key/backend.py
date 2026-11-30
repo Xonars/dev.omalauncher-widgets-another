@@ -156,6 +156,19 @@ def keytool():
             return candidate
     raise ValueError("Не найден keytool (JDK).")
 
+def publish_regular(staged, destination):
+    # Both files are on the same filesystem. The global operation lock serializes
+    # our writers. Avoid PRoot link2symlink entirely; do not overwrite existing keys.
+    if os.path.lexists(destination):
+        raise ValueError("Файл назначения уже существует; перезапись запрещена.")
+    if staged.is_symlink() or not staged.is_file():
+        raise ValueError("Временный файл недоступен.")
+    with staged.open("rb") as stream:
+        os.fsync(stream.fileno())
+    os.replace(staged,destination)
+    if destination.is_symlink() or not destination.is_file():
+        raise ValueError("Не удалось сохранить обычный файл.")
+
 def create_key(directory,key,package):
     private_dir(directory)
     with tempfile.TemporaryDirectory(dir=directory) as tmp:
@@ -165,8 +178,9 @@ def create_key(directory,key,package):
                      "-alias","oma","-keyalg","RSA","-keysize","3072","-validity","10000",
                      "-dname","CN="+package+", O=OMA Key"])
         staged.chmod(0o600)
-        # Exclusive publication: never replace an existing key.
-        os.link(staged,key)
+        publish_regular(staged,key)
+    if not key.is_file() or key.is_symlink():
+        raise ValueError("Ключ не сохранился после очистки временного каталога.")
 
 def verify_same(before,after,expected):
     if any(before[k] != after[k] for k in ("package","code","version")):
@@ -202,11 +216,15 @@ def sign(raw,sha):
         if not expected:
             atomic_json(pin,dict(package=package,certificate=after["signer"]))
         final = outdir/(package+"-"+str(before["code"])+"-"+uuid.uuid4().hex[:8]+".apk")
-        os.link(signed,final)
-        sha_out = file_digest(final)
-        return dict(ok=True,busy=False,message="APK подписан и проверен.",source=str(original),source_sha=sha,
-                    output=str(final),sha=sha_out,package=package,code=before["code"],version=before["version"],
-                    signer=after["signer"],key=str(key),operation=uuid.uuid4().hex)
+        sha_out = file_digest(signed)
+        publish_regular(signed,final)
+    # Verify the durable pathname only AFTER TemporaryDirectory has cleaned up.
+    if not final.is_file() or final.is_symlink() or file_digest(final) != sha_out:
+        raise ValueError("Подписанный APK не сохранился после очистки временных файлов.")
+    verify_same(before,inspect_apk(final,sdk),after["signer"])
+    return dict(ok=True,busy=False,message="APK подписан и проверен.",source=str(original),source_sha=sha,
+                output=str(final),sha=sha_out,package=package,code=before["code"],version=before["version"],
+                signer=after["signer"],key=str(key),operation=uuid.uuid4().hex)
 
 def installer_error(detail):
     detail = " ".join(str(detail).split())[:500]
@@ -223,7 +241,10 @@ def install(operation):
     current = read_json(STATE,{})
     if not current.get("ok") or current.get("operation") != operation:
         raise ValueError("Результат подписи изменился.")
-    path = source_apk(current["output"])
+    try:
+        path = source_apk(current["output"])
+    except (OSError,ValueError) as exc:
+        raise ValueError("Подписанный APK отсутствует или недоступен. Выберите исходный APK и подпишите существующим ключом.") from exc
     if path.parent != OUTPUT.resolve() or file_digest(path) != current["sha"]:
         raise ValueError("Подписанный APK изменился.")
     data = inspect_apk(path,tools())
@@ -298,6 +319,11 @@ def status():
         elif data.get("install_state") == "waiting":
             data=dict(data,install_state="unknown",install_message="Операция прервана. Результат установки неизвестен; проверьте Android.")
             atomic_json(STATE,data)
+        if data.get("ok") and data.get("output"):
+            try:
+                data["output_available"] = Path(data["output"]).is_file()
+            except (OSError,ValueError):
+                data["output_available"] = False
         return data
 
 def keys_status():

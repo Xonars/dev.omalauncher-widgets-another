@@ -69,3 +69,23 @@ class KeyTest(unittest.TestCase):
         self.assertIn("более новая",key.installer_error("error: INSTALL_FAILED_VERSION_DOWNGRADE"))
         self.assertIn("неизвестен",key.installer_error("Timed out waiting for Android"))
         self.assertIn("rejected by user",key.installer_error("error: rejected by user"))
+
+    def test_publish_survives_temporary_cleanup_without_hardlinks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            for name in ("signing.p12","signed.apk"):
+                target=root/name
+                with tempfile.TemporaryDirectory(dir=root) as work:
+                    source=Path(work)/name
+                    source.write_bytes(b"fixture")
+                    with patch.object(key.os,"link",side_effect=AssertionError("hardlinks forbidden")):
+                        key.publish_regular(source,target)
+                    self.assertFalse(source.exists())
+                self.assertTrue(target.is_file())
+                self.assertFalse(target.is_symlink())
+                self.assertEqual(target.read_bytes(),b"fixture")
+                other=root/"other"
+                other.write_bytes(b"other")
+                with self.assertRaises(ValueError):
+                    key.publish_regular(other,target)
+                self.assertEqual(target.read_bytes(),b"fixture")

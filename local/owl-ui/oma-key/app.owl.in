@@ -24,6 +24,7 @@ print("Запрос запущен. Подтвердите установку в
   let checked = details.ok == true && selected != "" && details.request == selected
   let busy = result.busy == true || result.install_state == "waiting"
   let ready = result.ok == true && result.output != null
+  let available = ready && result.output_available != false
   back: page != "APK" || confirm
   onBack: { page = "APK"; confirm = false }
   component KeyLink(label) {
@@ -104,7 +105,8 @@ print("Запрос запущен. Подтвердите установку в
           Text { text: "SHA-256 APK"; style: small; color: muted }
           Text { text: result.sha; font: mono; fontSize: 11 }
           Box { onTap: copy(result.output); OwlAction { label: "Копировать путь APK"; role: "secondary" } }
-          if !busy { Box { onTap: installOut = run("python -c ${sh(installLauncher)} ${sh(keyHelper)} ${sh(result.operation)}"); OwlAction { label: "Установить через Android"; role: "primary" } } }
+          if !available { OwlFeedback { label: "APK отсутствует. Подпишите исходный файл прежним ключом."; tint: red } }
+          if !busy && available { Box { onTap: installOut = run("python -c ${sh(installLauncher)} ${sh(keyHelper)} ${sh(result.operation)}"); OwlAction { label: "Установить через Android"; role: "primary" } } }
           if result.install_state == "waiting" { OwlFeedback { label: "Ожидается подтверждение Android"; tint: accent } }
           if result.install_state == "done" { OwlFeedback { label: "Android подтвердил установку"; tint: green } }
           if result.install_message != null { Text { text: result.install_message; font: sans; color: result.install_state == "failed" ? red : foreground } }
