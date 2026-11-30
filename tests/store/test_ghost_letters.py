@@ -706,7 +706,7 @@ class GhostLettersRules(unittest.TestCase):
                      ROOT / "apps/xonars/ghost-letters/app.owl"):
             source = path.read_text()
             self.assertIn("component DetectiveHand(hand, editable = false)", source)
-            self.assertIn("choices = remove(choices, slot.key)", source)
+            self.assertIn("choices = remove(choices, slotKey)", source)
             self.assertIn('notebookTab == "people" && game.investigation != null', source)
             self.assertNotIn('key: "", label: "Стол"', source)
             self.assertNotIn('key: "letters", label: "Письма"', source)
