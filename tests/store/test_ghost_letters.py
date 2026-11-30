@@ -1174,7 +1174,7 @@ class GhostLettersRules(unittest.TestCase):
             self.assertIn("let handReady = queued != token && !covered", hand)
             self.assertIn("choices = remove(choices, slotKey)", hand)
             self.assertIn("handPulseCard = option.value; handPulse = 0.24", hand)
-            self.assertIn("if queued == token && phase == \"mail\" && solo { mailPulse = 0.7 }", source)
+            self.assertIn("if queued == token && phase == \"mail\" && solo { mailPulse = 0.7;", source)
             self.assertIn("fps: handPulse > 0 || mailPulse > 0 || revealPulse > 0 ? 30 : 1", source)
 
     def test_living_discussion_and_full_width_vote_review(self):
