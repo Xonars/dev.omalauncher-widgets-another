@@ -1155,6 +1155,20 @@ class GhostLettersRules(unittest.TestCase):
             self.assertIn('else if phase != "board" && phase != "mail" && phase != "note" && phase != "statement"', source)
             self.assertIn('else if game.round > 0 && person != null', source)
 
+    def test_living_table_shared_hand_and_transient_feedback(self):
+        for path in (ROOT / "local/phone-widgets/ghost-letters.owl",
+                     ROOT / "apps/xonars/ghost-letters/app.owl"):
+            source = path.read_text()
+            hand = source.split("  component DetectiveHand(", 1)[1].split("  component ChatComposer(", 1)[0]
+            self.assertIn("DetectiveHand { hand: hand.options; editable: true }", source)
+            self.assertIn("DetectiveHand { hand: game.detective_hand; editable: true }", source)
+            self.assertIn("if editable && livingMobile { TurnAction {} }", hand)
+            self.assertIn("let handReady = queued != token && !covered", hand)
+            self.assertIn("choices = remove(choices, slotKey)", hand)
+            self.assertIn("handPulseCard = option.value; handPulse = 0.24", hand)
+            self.assertIn("if queued == token && phase == \"mail\" && solo { mailPulse = 0.7 }", source)
+            self.assertIn("fps: handPulse > 0 || mailPulse > 0 || revealPulse > 0 ? 30 : 1", source)
+
     def test_store_version_matches_engine_and_local_owl(self):
         import re
         local = (SOURCE.parent / "ghost-letters.owl").read_text()
@@ -1281,10 +1295,14 @@ class LivingTableUiTests(unittest.TestCase):
         board = source.split("component LivingBoard(rows, letters)", 1)[1].split("component TurnAction", 1)[0]
         self.assertLess(board.index("Table { rows: rows; interactive: true }"), board.index("LettersPanel { letters: letters }"))
         hand = source.split("component DetectiveHand(hand, editable = false)", 1)[1].split("component ChatComposer", 1)[0]
-        self.assertIn("columns: min(5, max(1, len(hand)))", hand)
+        # Keep one compact row on mobile, with adaptive columns on wide displays.
+        self.assertIn("columns: showDesk ? min(handColumns, max(1, len(hand))) : min(5, max(1, len(hand)))", hand)
         self.assertNotIn("layoutHeight >= 740", hand)
-        self.assertIn("height: tightTable ? 57 : 65", hand)
-        self.assertIn("if editable { TurnAction {} }", hand)
+        self.assertIn("let cardH = showDesk ? 126 : (tightTable ? 66 : 81)", hand)
+        self.assertIn("height: cardH + 8", hand)
+        # Mobile owns the dock; wide layouts use the existing outer TurnAction.
+        self.assertIn("if editable && livingMobile { TurnAction {} }", hand)
+        self.assertIn("else { TurnAction {} }", source)
         panel = source.split("component PhasePanel()", 1)[1].split("component TablePlayers", 1)[0]
         for marker in ("DetectiveHand {", "ReplyEditor {", "LiveStatement {", "BallotTabs {", "ChatComposer {}", "TurnAction {}", "scroll: true"):
             self.assertIn(marker, panel)
