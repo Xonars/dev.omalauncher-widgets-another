@@ -557,11 +557,10 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/dc89
         fill: width; height: livingMobile ? 21 : 32; gap: 5; align: center
         onTap: lettersPanelOpen = !lettersPanelOpen
         Text { text: "✉"; color: gold; fontSize: 16 }
-        Text { text: "Письма призрака"; color: gold; font: sans; fontSize: 14; fontWeight: 700; weight: 1; maxLines: 1 }
+        Text { text: mailPulse > 0 && solo && !covered ? "Письмо отправлено" : "Письма призрака"; color: mailPulse > 0 && solo && !covered ? moss : gold; font: sans; fontSize: 14; fontWeight: 700; weight: 1; maxLines: 1 }
         Text { text: livingMobile && len(letters) > 0 ? (first(letters).round == 0 ? "Первая зацепка" : "Раунд ${first(letters).round}") : "${len(letters)}"; color: dim; font: sans; fontSize: 10 }
         if len(letters) > 1 { Text { text: lettersPanelOpen ? "⌃" : "⌄"; color: gold; fontSize: 16 } }
       }
-      if mailPulse > 0 && solo && !covered { Text { text: "✉ Письмо отправлено"; color: moss; font: sans; fontSize: 11; align: center } }
       Column {
         gap: 3
         if len(letters) == 0 {
@@ -740,26 +739,17 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/dc89
               let tone = slot.key == "discard" ? ash : gold
               Column {
                 weight: 1; gap: 2
-                Column {
-                  fill: width; gap: 2; padding: 4; radius: 6; border: 1
+                Row {
+                  fill: width; gap: 3; padding: 4; radius: 6; border: 1; align: center
                   borderColor: handAction == slot.key || selected != null ? tone : rule
                   background: mix(panel, tone, selected != null ? 0.22 : (handAction == slot.key ? 0.15 : 0.04))
                   onTap: { if handReady { handAction = slot.key } }
-                  Text { text: slot.key == "send" ? "✉ Письмо" : (slot.key == "send2" ? "✉ Второе" : "× Сброс (необяз.)"); color: tone; font: sans; fontSize: 11; align: center; maxLines: 1 }
-                  Row {
-                    gap: 3; align: center
-                    Box {
-                      size: showDesk ? 42 : 22; align: center
-                      if illustrated && selected.artwork != null { Image { src: selected.artwork; fill: true; radius: 3; fit: contain; label: selected.label } }
-                      else if illustrated && atmospheric && art.back != null && slot.key != "discard" { Image { src: art.back; fill: true; fit: contain; label: "Конверт" } }
-                      else { Text { text: selected != null ? selected.glyph : (slot.key == "discard" ? "×" : "✉"); color: tone; fontSize: 16 } }
-                    }
-                    Text { text: selected == null ? (slot.key == "discard" ? "Пусто" : "Выбери") : selected.label; color: selected == null ? dim : parchment; font: sans; fontSize: 10; weight: 1; maxLines: 2 }
-                  }
+                  if illustrated && selected.artwork != null { Image { src: selected.artwork; size: showDesk ? 42 : 22; radius: 3; fit: contain; label: selected.label } }
+                  Text { text: (slot.key == "send" ? "✉ Письмо" : (slot.key == "send2" ? "✉ Второе" : "× Сброс (необяз.)")) + "\n" + (selected == null ? "Выбери" : selected.label); color: selected == null ? dim : tone; font: sans; fontSize: 10; weight: 1; maxLines: 3 }
                 }
                 if selected != null {
                   Box { fill: width; padding: 3; onTap: { if handReady { choices = remove(choices, slot.key); handAction = slot.key; handPulse = 0; handPulseCard = null } }; Text { text: "Вернуть ×"; color: tone; font: sans; fontSize: 10; align: center } }
-                } else { Box { height: 17 } }
+                }
               }
             }
           }
@@ -779,7 +769,7 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/dc89
               onTap: {
                 if editable && handReady {
                   let current = get(choices, handAction, null)
-                  if assigned {
+                  if current == option.value || assigned {
                     let slotKey = choices.send == option.value ? "send" : (choices.send2 == option.value ? "send2" : "discard")
                     choices = remove(choices, slotKey)
                     handAction = slotKey
@@ -795,13 +785,9 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/dc89
                 fill: width; height: cardH; gap: 2; padding: 3; radius: 6; border: assigned ? 2 : 1
                 borderColor: assigned ? tone : rule
                 background: mix(panel, tone, assigned ? 0.22 + 0.13 * pulse : 0.04)
-                Box {
-                  fill: width; height: showDesk ? 76 : (tightTable ? 32 : 43); align: center
-                  if illustrated && option.artwork != null { Image { src: option.artwork; fill: true; radius: 3; fit: contain; label: option.label } }
-                  else { Text { text: option.glyph; color: tone; fontSize: 21; align: center } }
-                }
-                Text { text: option.label; color: assigned ? tone : parchment; font: sans; fontSize: showDesk ? 12 : 10; align: center; maxLines: 2 }
-                if assigned { Text { text: discarded ? "Сброс" : (choices.send2 == option.value ? "Письмо 2" : "Письмо"); color: tone; font: sans; fontSize: 9; align: center; maxLines: 1 } }
+                if illustrated && option.artwork != null { Image { src: option.artwork; fill: width; height: showDesk ? 76 : (tightTable ? 32 : 43); radius: 3; fit: contain; label: option.label } }
+                else { Text { text: option.glyph; color: tone; fontSize: 21; align: center } }
+                Text { text: (assigned ? (discarded ? "× " : (choices.send2 == option.value ? "2 · " : "✉ ")) : "") + option.label; color: assigned ? tone : parchment; font: sans; fontSize: showDesk ? 12 : 10; align: center; maxLines: 2 }
               }
             }
           }
