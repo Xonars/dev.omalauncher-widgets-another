@@ -107,7 +107,7 @@ class StudioTest(unittest.TestCase):
         ns=load()
         sha="a"*40
         gradle=lambda name,code: {"content":base64.b64encode(
-            f'versionCode = {code}\\nversionName = "{name}"\\n'.encode()).decode()}
+            f'versionCode = {code}\nversionName = "{name}"\n'.encode()).decode()}
         rows=[dict(tagName="v1.14.0-build78",isDraft=False,isPrerelease=False),
               dict(tagName="v1.12.0",isDraft=False,isPrerelease=False)]
         def api(path):
