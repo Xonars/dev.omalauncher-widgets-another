@@ -156,6 +156,19 @@ def keytool():
             return candidate
     raise ValueError("Не найден keytool (JDK).")
 
+def publish_regular(staged, destination):
+    # Both files are on the same filesystem. The global operation lock serializes
+    # our writers. Avoid PRoot link2symlink entirely; do not overwrite existing keys.
+    if os.path.lexists(destination):
+        raise ValueError("Файл назначения уже существует; перезапись запрещена.")
+    if staged.is_symlink() or not staged.is_file():
+        raise ValueError("Временный файл недоступен.")
+    with staged.open("rb") as stream:
+        os.fsync(stream.fileno())
+    os.replace(staged,destination)
+    if destination.is_symlink() or not destination.is_file():
+        raise ValueError("Не удалось сохранить обычный файл.")
+
 def create_key(directory,key,package):
     private_dir(directory)
     with tempfile.TemporaryDirectory(dir=directory) as tmp:
@@ -165,8 +178,9 @@ def create_key(directory,key,package):
                      "-alias","oma","-keyalg","RSA","-keysize","3072","-validity","10000",
                      "-dname","CN="+package+", O=OMA Key"])
         staged.chmod(0o600)
-        # Exclusive publication: never replace an existing key.
-        os.link(staged,key)
+        publish_regular(staged,key)
+    if not key.is_file() or key.is_symlink():
+        raise ValueError("Ключ не сохранился после очистки временного каталога.")
 
 def verify_same(before,after,expected):
     if any(before[k] != after[k] for k in ("package","code","version")):
@@ -202,17 +216,35 @@ def sign(raw,sha):
         if not expected:
             atomic_json(pin,dict(package=package,certificate=after["signer"]))
         final = outdir/(package+"-"+str(before["code"])+"-"+uuid.uuid4().hex[:8]+".apk")
-        os.link(signed,final)
-        sha_out = file_digest(final)
-        return dict(ok=True,busy=False,message="APK подписан и проверен.",source=str(original),source_sha=sha,
-                    output=str(final),sha=sha_out,package=package,code=before["code"],version=before["version"],
-                    signer=after["signer"],key=str(key),operation=uuid.uuid4().hex)
+        sha_out = file_digest(signed)
+        publish_regular(signed,final)
+    # Verify the durable pathname only AFTER TemporaryDirectory has cleaned up.
+    if not final.is_file() or final.is_symlink() or file_digest(final) != sha_out:
+        raise ValueError("Подписанный APK не сохранился после очистки временных файлов.")
+    verify_same(before,inspect_apk(final,sdk),after["signer"])
+    return dict(ok=True,busy=False,message="APK подписан и проверен.",source=str(original),source_sha=sha,
+                output=str(final),sha=sha_out,package=package,code=before["code"],version=before["version"],
+                signer=after["signer"],key=str(key),operation=uuid.uuid4().hex)
+
+def installer_error(detail):
+    detail = " ".join(str(detail).split())[:500]
+    upper = detail.upper()
+    if "UPDATE_INCOMPATIBLE" in upper or "SIGNATURES DO NOT MATCH" in upper or "SIGNATURE MISMATCH" in upper or "SIGNATURES ARE INCONSISTENT" in upper:
+        return "Подпись установленного приложения отличается. Сначала сохраните данные; для перехода на новый ключ может понадобиться однократное удаление старой версии. Android: "+detail
+    if "VERSION_DOWNGRADE" in upper:
+        return "Установлена более новая версия приложения. Android: "+detail
+    if "TIMED OUT" in upper or "OUTCOME IS UNKNOWN" in upper:
+        return "Результат установки неизвестен. Проверьте Android и уведомления перед повтором. "+detail
+    return "Android: "+(detail or "Установщик завершился с ошибкой без сообщения.")
 
 def install(operation):
     current = read_json(STATE,{})
     if not current.get("ok") or current.get("operation") != operation:
         raise ValueError("Результат подписи изменился.")
-    path = source_apk(current["output"])
+    try:
+        path = source_apk(current["output"])
+    except (OSError,ValueError) as exc:
+        raise ValueError("Подписанный APK отсутствует или недоступен. Выберите исходный APK и подпишите существующим ключом.") from exc
     if path.parent != OUTPUT.resolve() or file_digest(path) != current["sha"]:
         raise ValueError("Подписанный APK изменился.")
     data = inspect_apk(path,tools())
@@ -220,10 +252,31 @@ def install(operation):
     verify_same(current,data,expected)
     if not expected:
         raise ValueError("Нет закреплённого сертификата.")
-    result = subprocess.run(["omalauncher-install",str(path),"OMA Key"],timeout=120,capture_output=True,text=True)
+    # The bridge waits for the FINAL PackageInstaller result, including user approval.
+    helper = shutil.which("omalauncher-install")
+    if not helper:
+        raise ValueError("Не найден omalauncher-install. Проверьте версию OMA Another и Linux-окружение.")
+    try:
+        result = subprocess.run([helper,str(path),"OMA Key"],timeout=690,capture_output=True,text=True)
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError("Результат установки неизвестен. Проверьте Android перед повтором.") from exc
     if result.returncode:
-        raise ValueError("Не удалось передать APK системному установщику.")
-    return "APK передан установщику. Подтвердите установку в Android."
+        raise ValueError(installer_error(result.stderr.strip() or result.stdout.strip()))
+    return "Android подтвердил успешную установку."
+
+def run_install(operation):
+    current = read_json(STATE,{})
+    if not current.get("ok") or current.get("operation") != operation:
+        raise ValueError("Результат подписи изменился.")
+    # Keep the verified APK, digest and certificate available on errors.
+    atomic_json(STATE,dict(current,install_state="waiting",install_message="Ожидается подтверждение Android. Проверьте уведомления."))
+    try:
+        message = install(operation)
+    except (Exception,KeyboardInterrupt) as exc:
+        atomic_json(STATE,dict(current,install_state="failed",install_message=str(exc)))
+        raise
+    atomic_json(STATE,dict(current,install_state="done",install_message=message))
+    return message
 
 def list_apks(raw):
     try:
@@ -263,6 +316,14 @@ def status():
         if data.get("busy"):
             data=dict(busy=False,ok=False,message="Подпись прервана. Ключ не удалён.")
             atomic_json(STATE,data)
+        elif data.get("install_state") == "waiting":
+            data=dict(data,install_state="unknown",install_message="Операция прервана. Результат установки неизвестен; проверьте Android.")
+            atomic_json(STATE,data)
+        if data.get("ok") and data.get("output"):
+            try:
+                data["output_available"] = Path(data["output"]).is_file()
+            except (OSError,ValueError):
+                data["output_available"] = False
         return data
 
 def keys_status():
@@ -303,7 +364,7 @@ def main():
                     print("Подпись не завершена. Проверьте APK, пароль и SDK.")
                     sys.exit(1)
             elif action=="install":
-                print(install(sys.argv[2]))
+                print(run_install(sys.argv[2]))
             else:
                 raise ValueError("Неизвестная операция.")
     except (Exception,KeyboardInterrupt) as exc:
