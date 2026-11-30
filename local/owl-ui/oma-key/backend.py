@@ -208,6 +208,17 @@ def sign(raw,sha):
                     output=str(final),sha=sha_out,package=package,code=before["code"],version=before["version"],
                     signer=after["signer"],key=str(key),operation=uuid.uuid4().hex)
 
+def installer_error(detail):
+    detail = " ".join(str(detail).split())[:500]
+    upper = detail.upper()
+    if "UPDATE_INCOMPATIBLE" in upper or "SIGNATURES DO NOT MATCH" in upper or "SIGNATURE MISMATCH" in upper or "SIGNATURES ARE INCONSISTENT" in upper:
+        return "Подпись установленного приложения отличается. Сначала сохраните данные; для перехода на новый ключ может понадобиться однократное удаление старой версии. Android: "+detail
+    if "VERSION_DOWNGRADE" in upper:
+        return "Установлена более новая версия приложения. Android: "+detail
+    if "TIMED OUT" in upper or "OUTCOME IS UNKNOWN" in upper:
+        return "Результат установки неизвестен. Проверьте Android и уведомления перед повтором. "+detail
+    return "Android: "+(detail or "Установщик завершился с ошибкой без сообщения.")
+
 def install(operation):
     current = read_json(STATE,{})
     if not current.get("ok") or current.get("operation") != operation:
@@ -220,10 +231,31 @@ def install(operation):
     verify_same(current,data,expected)
     if not expected:
         raise ValueError("Нет закреплённого сертификата.")
-    result = subprocess.run(["omalauncher-install",str(path),"OMA Key"],timeout=120,capture_output=True,text=True)
+    # The bridge waits for the FINAL PackageInstaller result, including user approval.
+    helper = shutil.which("omalauncher-install")
+    if not helper:
+        raise ValueError("Не найден omalauncher-install. Проверьте версию OMA Another и Linux-окружение.")
+    try:
+        result = subprocess.run([helper,str(path),"OMA Key"],timeout=690,capture_output=True,text=True)
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError("Результат установки неизвестен. Проверьте Android перед повтором.") from exc
     if result.returncode:
-        raise ValueError("Не удалось передать APK системному установщику.")
-    return "APK передан установщику. Подтвердите установку в Android."
+        raise ValueError(installer_error(result.stderr.strip() or result.stdout.strip()))
+    return "Android подтвердил успешную установку."
+
+def run_install(operation):
+    current = read_json(STATE,{})
+    if not current.get("ok") or current.get("operation") != operation:
+        raise ValueError("Результат подписи изменился.")
+    # Keep the verified APK, digest and certificate available on errors.
+    atomic_json(STATE,dict(current,install_state="waiting",install_message="Ожидается подтверждение Android. Проверьте уведомления."))
+    try:
+        message = install(operation)
+    except (Exception,KeyboardInterrupt) as exc:
+        atomic_json(STATE,dict(current,install_state="failed",install_message=str(exc)))
+        raise
+    atomic_json(STATE,dict(current,install_state="done",install_message=message))
+    return message
 
 def list_apks(raw):
     try:
@@ -262,6 +294,9 @@ def status():
         data=read_json(STATE,{})
         if data.get("busy"):
             data=dict(busy=False,ok=False,message="Подпись прервана. Ключ не удалён.")
+            atomic_json(STATE,data)
+        elif data.get("install_state") == "waiting":
+            data=dict(data,install_state="unknown",install_message="Операция прервана. Результат установки неизвестен; проверьте Android.")
             atomic_json(STATE,data)
         return data
 
@@ -303,7 +338,7 @@ def main():
                     print("Подпись не завершена. Проверьте APK, пароль и SDK.")
                     sys.exit(1)
             elif action=="install":
-                print(install(sys.argv[2]))
+                print(run_install(sys.argv[2]))
             else:
                 raise ValueError("Неизвестная операция.")
     except (Exception,KeyboardInterrupt) as exc:

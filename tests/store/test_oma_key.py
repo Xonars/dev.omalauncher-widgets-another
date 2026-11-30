@@ -48,3 +48,24 @@ class KeyTest(unittest.TestCase):
         self.assertNotIn("--key-pass",source)
         self.assertNotIn("-storepass",source)
         self.assertNotIn("shell=True",source)
+
+    def test_installer_reports_real_result_and_preserves_signed_apk(self):
+        current=dict(ok=True,operation="op",output="/tmp/signed.apk",sha="a"*64)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(key,"STATE",Path(tmp)/"status.json"):
+            key.atomic_json(key.STATE,current)
+            with patch.object(key,"install",side_effect=ValueError("Android: INSTALL_FAILED_UPDATE_INCOMPATIBLE")):
+                with self.assertRaises(ValueError):
+                    key.run_install("op")
+            data=key.read_json(key.STATE,{})
+            self.assertTrue(data["ok"])
+            self.assertEqual(data["output"],current["output"])
+            self.assertEqual(data["install_state"],"failed")
+            self.assertIn("UPDATE_INCOMPATIBLE",data["install_message"])
+            with patch.object(key,"install",return_value="Android confirmed"):
+                key.run_install("op")
+            self.assertEqual(key.read_json(key.STATE,{})["install_state"],"done")
+    def test_installer_diagnostics(self):
+        self.assertIn("Подпись",key.installer_error("error: INSTALL_FAILED_UPDATE_INCOMPATIBLE"))
+        self.assertIn("более новая",key.installer_error("error: INSTALL_FAILED_VERSION_DOWNGRADE"))
+        self.assertIn("неизвестен",key.installer_error("Timed out waiting for Android"))
+        self.assertIn("rejected by user",key.installer_error("error: rejected by user"))

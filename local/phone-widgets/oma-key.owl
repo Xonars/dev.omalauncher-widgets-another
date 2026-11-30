@@ -1,5 +1,5 @@
 app "OMA · Key" {
-  meta { owl: 18; version: "0.1.0"; description: "Local APK signing with persistent per-app keys"; license: "MIT"; category: "dev" }
+  meta { owl: 18; version: "0.1.1"; description: "Local APK signing with persistent per-app keys"; license: "MIT"; category: "dev" }
   title: "OMA · Key"
   icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#241D2B"/><circle cx="32" cy="32" r="23" fill="#2C383E"/><path d="M32 10 51 18 48 39Q43 48 32 54 21 48 16 39L13 18Z" fill="#40595A" stroke="#D6B28B" stroke-width="1.5"/><circle cx="26" cy="27" r="7" fill="none" stroke="#F5D2A0" stroke-width="5"/><path d="m31 32 13 13m-4-4 4-4m-8 0 4-4" fill="none" stroke="#F5D2A0" stroke-width="4" stroke-linecap="round"/><circle cx="47" cy="16" r="2" fill="#D6B28B"/></svg>"""
   requires { pacman: ["python", "jdk25-openjdk"] }
@@ -327,6 +327,17 @@ def sign(raw,sha):
                     output=str(final),sha=sha_out,package=package,code=before["code"],version=before["version"],
                     signer=after["signer"],key=str(key),operation=uuid.uuid4().hex)
 
+def installer_error(detail):
+    detail = " ".join(str(detail).split())[:500]
+    upper = detail.upper()
+    if "UPDATE_INCOMPATIBLE" in upper or "SIGNATURES DO NOT MATCH" in upper or "SIGNATURE MISMATCH" in upper or "SIGNATURES ARE INCONSISTENT" in upper:
+        return "Подпись установленного приложения отличается. Сначала сохраните данные; для перехода на новый ключ может понадобиться однократное удаление старой версии. Android: "+detail
+    if "VERSION_DOWNGRADE" in upper:
+        return "Установлена более новая версия приложения. Android: "+detail
+    if "TIMED OUT" in upper or "OUTCOME IS UNKNOWN" in upper:
+        return "Результат установки неизвестен. Проверьте Android и уведомления перед повтором. "+detail
+    return "Android: "+(detail or "Установщик завершился с ошибкой без сообщения.")
+
 def install(operation):
     current = read_json(STATE,{})
     if not current.get("ok") or current.get("operation") != operation:
@@ -339,10 +350,31 @@ def install(operation):
     verify_same(current,data,expected)
     if not expected:
         raise ValueError("Нет закреплённого сертификата.")
-    result = subprocess.run(["omalauncher-install",str(path),"OMA Key"],timeout=120,capture_output=True,text=True)
+    # The bridge waits for the FINAL PackageInstaller result, including user approval.
+    helper = shutil.which("omalauncher-install")
+    if not helper:
+        raise ValueError("Не найден omalauncher-install. Проверьте версию OMA Another и Linux-окружение.")
+    try:
+        result = subprocess.run([helper,str(path),"OMA Key"],timeout=690,capture_output=True,text=True)
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError("Результат установки неизвестен. Проверьте Android перед повтором.") from exc
     if result.returncode:
-        raise ValueError("Не удалось передать APK системному установщику.")
-    return "APK передан установщику. Подтвердите установку в Android."
+        raise ValueError(installer_error(result.stderr.strip() or result.stdout.strip()))
+    return "Android подтвердил успешную установку."
+
+def run_install(operation):
+    current = read_json(STATE,{})
+    if not current.get("ok") or current.get("operation") != operation:
+        raise ValueError("Результат подписи изменился.")
+    # Keep the verified APK, digest and certificate available on errors.
+    atomic_json(STATE,dict(current,install_state="waiting",install_message="Ожидается подтверждение Android. Проверьте уведомления."))
+    try:
+        message = install(operation)
+    except (Exception,KeyboardInterrupt) as exc:
+        atomic_json(STATE,dict(current,install_state="failed",install_message=str(exc)))
+        raise
+    atomic_json(STATE,dict(current,install_state="done",install_message=message))
+    return message
 
 def list_apks(raw):
     try:
@@ -381,6 +413,9 @@ def status():
         data=read_json(STATE,{})
         if data.get("busy"):
             data=dict(busy=False,ok=False,message="Подпись прервана. Ключ не удалён.")
+            atomic_json(STATE,data)
+        elif data.get("install_state") == "waiting":
+            data=dict(data,install_state="unknown",install_message="Операция прервана. Результат установки неизвестен; проверьте Android.")
             atomic_json(STATE,data)
         return data
 
@@ -422,7 +457,7 @@ def main():
                     print("Подпись не завершена. Проверьте APK, пароль и SDK.")
                     sys.exit(1)
             elif action=="install":
-                print(install(sys.argv[2]))
+                print(run_install(sys.argv[2]))
             else:
                 raise ValueError("Неизвестная операция.")
     except (Exception,KeyboardInterrupt) as exc:
@@ -435,6 +470,11 @@ def main():
 if __name__ == "__main__":
     main()
 """
+  let installLauncher = """
+import subprocess,sys
+subprocess.Popen([sys.executable,"-c",sys.argv[1],"install",sys.argv[2]],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
+print("Запрос запущен. Подтвердите установку в Android или откройте уведомление.")
+"""
   state page = "APK"
   state directory = "~/APK" persist
   state selected = ""
@@ -446,7 +486,7 @@ if __name__ == "__main__":
   source keys = cmd("python -c ${sh(keyHelper)} keys") every 15s json
   source doctor = cmd("python -c ${sh(keyHelper)} doctor") every 30s json
   let checked = details.ok == true && selected != "" && details.request == selected
-  let busy = result.busy == true
+  let busy = result.busy == true || result.install_state == "waiting"
   let ready = result.ok == true && result.output != null
   back: page != "APK" || confirm
   onBack: { page = "APK"; confirm = false }
@@ -462,7 +502,7 @@ if __name__ == "__main__":
         OwlHeading { context: "OMA / APK"; label: "Подпись приложений" }
         Text { text: "Выберите APK из CI. Для каждого приложения используется один постоянный локальный ключ."; font: sans; fontSize: 14 }
         if doctor.ok != true { OwlFeedback { label: doctor.error ?? "Проверка Android SDK…"; tint: yellow } }
-        if busy { OwlFeedback { label: "Подпись в терминале…"; tint: accent } }
+        if busy { OwlFeedback { label: result.install_state == "waiting" ? "Ожидается Android" : "Подпись в терминале…"; tint: accent } }
         Text { text: "Каталог APK"; style: small; color: muted }
         Input { text: directory; placeholder: "~/APK или /sdcard/Download"; onChange: directory = value; onSubmit: { directory = trim(value); refresh() } }
         Row { fill: width; gap: 6
@@ -528,8 +568,12 @@ if __name__ == "__main__":
           Text { text: "SHA-256 APK"; style: small; color: muted }
           Text { text: result.sha; font: mono; fontSize: 11 }
           Box { onTap: copy(result.output); OwlAction { label: "Копировать путь APK"; role: "secondary" } }
-          if !busy { Box { onTap: installOut = run("python -c ${sh(keyHelper)} install ${sh(result.operation)}"); OwlAction { label: "Установить через Android"; role: "primary" } } }
-          if installOut != "" { Text { text: installOut; font: sans } }
+          if !busy { Box { onTap: installOut = run("python -c ${sh(installLauncher)} ${sh(keyHelper)} ${sh(result.operation)}"); OwlAction { label: "Установить через Android"; role: "primary" } } }
+          if result.install_state == "waiting" { OwlFeedback { label: "Ожидается подтверждение Android"; tint: accent } }
+          if result.install_state == "done" { OwlFeedback { label: "Android подтвердил установку"; tint: green } }
+          if result.install_message != null { Text { text: result.install_message; font: sans; color: result.install_state == "failed" ? red : foreground } }
+          if installOut != "" && result.install_state == null { Text { text: installOut; font: sans } }
+          Text { text: "Если окно не открылось, проверьте уведомления OMA Another и разрешение установки неизвестных приложений."; font: sans; fontSize: 13; color: muted }
           Text { text: "Первое обновление APK с прежней случайной подписью может потребовать удаления старой версии. После перехода на постоянный ключ удалять приложение для обычных обновлений не нужно."; font: sans; fontSize: 13; color: muted }
         } else { Text { text: result.message ?? "Нет подписанного APK."; font: sans; color: muted } }
       }
