@@ -26,6 +26,7 @@ class IllustratedIconTest(unittest.TestCase):
             slug = path.parent.name
             with self.subTest(app=slug):
                 text = (ROOT / path).read_text()
+                self.assertEqual(len(re.findall(r'^ +icon:', text, re.M)), 1)
                 match = ICON.search(text)
                 self.assertIsNotNone(match)
                 svg = match.group(1)
@@ -39,7 +40,9 @@ class IllustratedIconTest(unittest.TestCase):
                 self.assertTrue(all(e.tag in {NS + n for n in ("svg", "rect", "circle", "path", "g")} for e in root.iter()))
                 self.assertTrue(all(not any(k.endswith("href") for k in e.attrib) for e in root.iter()))
                 source = ROOT / TEMPLATES.get(slug, "local/phone-widgets/" + row["source"])
-                self.assertEqual(ICON.search(source.read_text()).group(1), svg)
+                source_text = source.read_text()
+                self.assertEqual(len(re.findall(r'^ +icon:', source_text, re.M)), 1)
+                self.assertEqual(ICON.search(source_text).group(1), svg)
         self.assertGreaterEqual(len(seen), 23)
 
 if __name__ == "__main__":
