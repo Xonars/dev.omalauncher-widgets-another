@@ -117,7 +117,7 @@
     "source": "https://github.com/Xonars/dev.omalauncher-widgets-another",
     "local_maintainer": "Xonars",
     "license": "MIT",
-    "note": "Локальная разработка Xonars."
+    "note": "Локальная разработка Xonars: нативный WebView, OWL 29; Linux не требуется."
   },
   {
     "file": "cassette.owl",

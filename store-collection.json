@@ -63,7 +63,7 @@
     "source": "browser.owl",
     "path": "apps/xonars/browser/app.owl",
     "author": "xonars",
-    "resources": "resources/2fb64db8de506049363218954ee6e5f2b12b2ae3428c33e1900fb70a6d1e24f3.zip"
+    "resources": null
   },
   {
     "source": "cassette.owl",
