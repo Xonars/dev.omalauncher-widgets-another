@@ -382,5 +382,11 @@
     "path": "apps/xonars/oma-studio/app.owl",
     "author": "xonars",
     "resources": null
+  },
+  {
+    "source": "oma-key.owl",
+    "path": "apps/xonars/oma-key/app.owl",
+    "author": "xonars",
+    "resources": null
   }
 ]
