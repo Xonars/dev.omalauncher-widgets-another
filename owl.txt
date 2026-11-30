@@ -37,3 +37,7 @@
 25 supported 1.10.0-another.66
 26 supported 1.10.0-another.66
 27 supported 1.10.0-another.66
+
+# OMA Another upstream canvas limits and native browser apps
+28 supported 1.13.0-another.77
+29 supported 1.14.0-another.78
