@@ -26,3 +26,7 @@ Local build subprocesses include Arch Perl paths and a private SHA-256-only GNU 
 ## 1.2 — Guided Workflow
 
 Compact six-item mobile navigation, desktop sidebar, concise overview with local/remote divergence and last origin fetch, contextual primary action for test APKs, collapsible details and steps, active operation timer, upstream filters, release actions above details, filtered history. Transfer remains manual (copy path); no new Android sharing or cleanup backend is introduced. Existing build/sign/publish guards unchanged.
+
+## 1.2.2 — Canonical release names
+
+New stable tags use `vMAJOR.MINOR.PATCH`; the GitHub title is `OMA Another <version>`. Build numbers remain internal versionCode values. Historical build-suffixed releases still count toward the published build. Recheck main to migrate a cached candidate without an existing draft; previously signed APKs are retained if the exact CI artifact is unchanged. Existing old-format drafts need manual review. Signing, acceptance and artifact verification are unchanged.

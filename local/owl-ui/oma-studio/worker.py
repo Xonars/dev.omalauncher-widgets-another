@@ -257,8 +257,8 @@ def local_build(candidate):
 
 def exact_release(candidate):
     live=inspect()
-    if live.get("phase")!="available" or any(live.get(k)!=candidate.get(k) for k in ("sha","version","code","artifact","digest")):
-        raise RuntimeError("main или CI изменились. Заново проверьте выпуск.")
+    if live.get("phase")!="available" or any(live.get(k)!=candidate.get(k) for k in ("sha","version","code","artifact","digest","tag")):
+        raise RuntimeError("main, CI или тег изменились. Заново проверьте выпуск.")
     return live
 
 def check_tag(candidate):
@@ -332,10 +332,22 @@ def perform(action,args):
     if action=="check":
         candidate=old.get("release_candidate") or {}
         live=inspect()
+        if (candidate.get("draft_id") and not candidate.get("published") and
+                candidate.get("tag") != live.get("tag") and candidate.get("sha") == live.get("sha")):
+            raise RuntimeError("Старый черновик требует ручной проверки на GitHub.")
         same=all(live.get(k)==candidate.get(k) for k in ("sha","version","code","artifact","digest"))
         published=candidate.get("published") and live.get("sha")==candidate.get("sha") and live.get("code")==candidate.get("code")
-        if (candidate.get("raw") and same) or published:
+        if published:
             save(message="Выпуск и артефакт не изменились.")
+        elif candidate.get("raw") and same and live.get("phase") == "available":
+            if candidate.get("tag") != live.get("tag"):
+                if candidate.get("draft_id"):
+                    raise RuntimeError("Старый черновик требует ручной проверки на GitHub.")
+                # Only the release tag changes; the verified raw/signed APK and acceptance are unchanged.
+                save(release_candidate=dict(candidate, tag=live["tag"], latest=live["latest"]),
+                     message="Тег обновлён. Проверенный APK сохранён.")
+            else:
+                save(message="Выпуск и артефакт не изменились.")
         else:
             save(release_candidate=dict(live,kind="release",source="ci"),message=live["message"],phase="checked")
         return
@@ -391,7 +403,7 @@ def perform(action,args):
             existing=[x for x in api("/releases?per_page=100") if x.get("tag_name")==candidate["tag"]]
             if not existing:
                 command(["gh","release","create",candidate["tag"],path,path.parent/"release.json","-R",REPO,
-                         "--draft","--target",candidate["sha"],"--title","OMA Another "+candidate["version"]+" — Build "+str(candidate["code"]),
+                         "--draft","--target",candidate["sha"],"--title","OMA Another "+candidate["version"],
                          "--notes="+notes],timeout=900)
             row=verify_draft(candidate)
             record(dict(candidate,draft_id=str(row["id"])),"draft","Черновик создан, оба файла сверены. Публикация отдельно.")
