@@ -89,3 +89,31 @@ class KeyTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     key.publish_regular(other,target)
                 self.assertEqual(target.read_bytes(),b"fixture")
+
+    def test_missing_result_never_claims_file_available(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(key,"OUTPUT",Path(tmp)):
+            missing=Path(tmp)/"missing.apk"
+            info=dict(ok=True,output=str(missing),version="0.3.0",code=3)
+            state=key.output_status(info)
+            self.assertFalse(state["output_available"])
+            self.assertIn("устарел",state["output_problem"])
+            missing.write_bytes(b"fixture")
+            self.assertTrue(key.output_status(info)["output_available"])
+            self.assertFalse(key.output_status(dict(info,output_size=99))["output_available"])
+    def test_verified_copy_does_not_replace_destination(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            source=root/"source.apk"
+            source.write_bytes(b"fixture")
+            target=root/"candidate.apk"
+            digest=key.file_digest(source)
+            key.copy_regular(source,target,digest)
+            self.assertEqual(target.read_bytes(),b"fixture")
+            self.assertFalse(target.is_symlink())
+            with self.assertRaises(FileExistsError):
+                key.copy_regular(source,target,digest)
+            self.assertEqual(target.read_bytes(),b"fixture")
+            failed=root/"failed.apk"
+            with self.assertRaises(ValueError):
+                key.copy_regular(source,failed,"0"*64)
+            self.assertFalse(failed.exists())
