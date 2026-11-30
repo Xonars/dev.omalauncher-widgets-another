@@ -1,5 +1,5 @@
 app "Письма призрака" {
-  meta { owl: 18; description: "Карточное расследование с тайной перепиской"; version: "4.1.0"; category: "games" }
+  meta { owl: 18; description: "Карточное расследование с тайной перепиской"; version: "4.2.0"; category: "games" }
   title: "Письма призрака"
   icon: appIcon
   requires { pacman: ["python"] }
@@ -29,6 +29,17 @@ app "Письма призрака" {
   state markedHints = false
   state difficulty = "normal"
   state handAction = "send"
+  // Visual feedback is transient; the Python receipt remains authoritative.
+  state handPulse = 0
+  state handPulseCard = null
+  state mailPulse = 0
+  state revealPulse = 0
+  fps: handPulse > 0 || mailPulse > 0 || revealPulse > 0 ? 30 : 1
+  every frame {
+    if handPulse > 0 { handPulse = max(0, handPulse - dt) }
+    if mailPulse > 0 { mailPulse = max(0, mailPulse - dt) }
+    if revealPulse > 0 { revealPulse = max(0, revealPulse - dt) }
+  }
   state investigationPerson = null
   state investigationRound = null
   state notebookTab = "clues"
@@ -164,6 +175,8 @@ app "Письма призрака" {
       replySection = ""
       replyMode = "letter"
       handAction = "send"
+      handPulse = 0; handPulseCard = null
+      revealPulse = phase == "reveal" && !homeOpen ? 0.45 : 0
       ballotPage = null
       ghostNotes = {}
       reviewRound = null
@@ -178,6 +191,7 @@ app "Письма призрака" {
       let answer = parseJson(value)
       if answer.game != null {
         if chatPending { chatText = ""; chatPicking = false }
+        if queued == token && phase == "mail" && solo { mailPulse = 0.7 }
         caseView = answer.game
         if answer.game.phase == "setup" { homeOpen = true; setupOpen = false }
       }
@@ -486,7 +500,7 @@ app "Письма призрака" {
   component LettersPanel(letters) {
     Column {
       fill: width; gap: 3; padding: 5; radius: 9; border: 1; borderColor: rule
-      background: mix(panel, gold, 0.055)
+      background: mix(panel, gold, 0.055 + 0.14 * clamp(revealPulse / 0.45, 0, 1))
       Row {
         fill: width; height: livingMobile ? 21 : 32; gap: 5; align: center
         onTap: lettersPanelOpen = !lettersPanelOpen
@@ -495,6 +509,7 @@ app "Письма призрака" {
         Text { text: livingMobile && len(letters) > 0 ? (first(letters).round == 0 ? "Первая зацепка" : "Раунд ${first(letters).round}") : "${len(letters)}"; color: dim; font: sans; fontSize: 10 }
         if len(letters) > 1 { Text { text: lettersPanelOpen ? "⌃" : "⌄"; color: gold; fontSize: 16 } }
       }
+      if mailPulse > 0 && solo && !covered { Text { text: "✉ Письмо отправлено"; color: moss; font: sans; fontSize: 11; align: center } }
       Column {
         gap: 3
         if len(letters) == 0 {
@@ -651,71 +666,96 @@ app "Письма призрака" {
     }
   }
 
+  // One hand implementation for portrait, landscape and external displays.
   component DetectiveHand(hand, editable = false) {
+    let mailSlots = game.groups.filter(g => g.key == "send" || g.key == "send2" || g.key == "discard")
+    let handReady = queued != token && !covered
+    let cardH = showDesk ? 126 : (tightTable ? 66 : 81)
     Column {
       fill: width; gap: 4; padding: 5; radius: 9; border: 1; borderColor: rule
       background: mix(panel, gold, 0.055)
       Row {
-        align: center; gap: 5; onTap: { if queued != token { detectiveHandOpen = !detectiveHandOpen } }
+        align: center; gap: 5; onTap: { if handReady { detectiveHandOpen = !detectiveHandOpen } }
         Text { text: editable ? (handAction == "discard" ? (choices.discard == null ? "Выбери карту для сброса" : "Сброс выбран") : (handAction == "send2" ? (choices.send2 == null ? "Выбери второе письмо" : "Второе письмо выбрано") : (choices.send == null ? "Выбери карту для письма" : "Письмо готово к отправке"))) : "Твоя рука · ${len(hand)}"; color: gold; font: sans; fontSize: 13; fontWeight: 700; weight: 1 }
-        Text { text: detectiveHandOpen ? "⌃" : "⌄"; color: gold; fontSize: 16 }
+        Text { text: "${len(hand)} · " + (detectiveHandOpen ? "⌃" : "⌄"); color: gold; fontSize: 12 }
       }
       if detectiveHandOpen {
         if editable {
           Row {
-            gap: 3
-            for slot in game.groups.filter(g => g.key == "send" || g.key == "send2" || g.key == "discard") key slot.key {
+            gap: 4
+            for slot in mailSlots key slot.key {
               let selected = hand.find(c => c.value == get(choices, slot.key, null))
+              let tone = slot.key == "discard" ? ash : gold
               Column {
-                weight: 1; height: 34; gap: 1; padding: 3; radius: 6; border: 1
-                borderColor: handAction == slot.key ? gold : rule
-                background: handAction == slot.key ? plum : shell
-                onTap: { if queued != token { handAction = slot.key } }
-                Text { text: slot.key == "send" ? "✉ Письмо" : (slot.key == "send2" ? "✉ Второе" : "× Сброс (необяз.)"); color: slot.key == "discard" ? ash : gold; font: sans; fontSize: 11; align: center; maxLines: 2 }
-                Row {
-                  align: center; gap: 2
-                  Text { text: selected == null ? "—" : selected.label; color: selected == null ? dim : parchment; font: sans; fontSize: 10; weight: 1; align: center; maxLines: 1 }
-                  if selected != null { Box { width: 16; onTap: { if queued != token { choices = remove(choices, slot.key) } }; Text { text: "×"; color: gold; fontSize: 12; align: center } } }
+                weight: 1; gap: 2
+                Column {
+                  fill: width; gap: 2; padding: 4; radius: 6; border: 1
+                  borderColor: handAction == slot.key || selected != null ? tone : rule
+                  background: mix(panel, tone, selected != null ? 0.22 : (handAction == slot.key ? 0.15 : 0.04))
+                  onTap: { if handReady { handAction = slot.key } }
+                  Text { text: slot.key == "send" ? "✉ Письмо" : (slot.key == "send2" ? "✉ Второе" : "× Сброс (необяз.)"); color: tone; font: sans; fontSize: 11; align: center; maxLines: 1 }
+                  Row {
+                    gap: 3; align: center
+                    Box {
+                      size: showDesk ? 42 : 22; align: center
+                      if illustrated && selected.artwork != null { Image { src: selected.artwork; fill: true; radius: 3; fit: contain; label: selected.label } }
+                      else if illustrated && atmospheric && art.back != null && slot.key != "discard" { Image { src: art.back; fill: true; fit: contain; label: "Конверт" } }
+                      else { Text { text: selected != null ? selected.glyph : (slot.key == "discard" ? "×" : "✉"); color: tone; fontSize: 16 } }
+                    }
+                    Text { text: selected == null ? (slot.key == "discard" ? "Пусто" : "Выбери") : selected.label; color: selected == null ? dim : parchment; font: sans; fontSize: 10; weight: 1; maxLines: 2 }
+                  }
                 }
+                if selected != null {
+                  Box { fill: width; padding: 3; onTap: { if handReady { choices = remove(choices, slot.key); handAction = slot.key; handPulse = 0; handPulseCard = null } }; Text { text: "Вернуть ×"; color: tone; font: sans; fontSize: 10; align: center } }
+                } else { Box { height: 17 } }
               }
             }
           }
+          if showDesk || !tightTable { Text { text: "Нажми карту — выбрать. Повторно — вернуть. Удержание — просмотр."; color: dim; font: sans; fontSize: 10 } }
         }
         Grid {
-          columns: min(5, max(1, len(hand))); gap: 3
+          columns: showDesk ? min(handColumns, max(1, len(hand))) : min(5, max(1, len(hand))); gap: 3
           for option in hand key option.value {
             let sent = editable && (choices.send == option.value || choices.send2 == option.value)
             let discarded = editable && choices.discard == option.value
+            let assigned = sent || discarded
             let tone = discarded ? ash : gold
+            let pulse = handPulseCard == option.value ? clamp(handPulse / 0.24, 0, 1) : 0
             Column {
-              fill: width; height: tightTable ? 57 : 65; gap: 1; padding: 3; radius: 6; border: 1
-              borderColor: sent || discarded ? tone : rule
-              background: mix(panel, tone, sent || discarded ? 0.27 : 0.04)
-              onLongPress: { if option.artwork != null && queued != token { previewCard = option } }
+              fill: width; height: cardH + 8; gap: 0
+              onLongPress: { if option.artwork != null && handReady { previewCard = option } }
               onTap: {
-                if editable && queued != token {
+                if editable && handReady {
                   let current = get(choices, handAction, null)
-                  if current == option.value { choices = remove(choices, handAction) }
-                  else {
-                    if choices.send == option.value { choices = remove(choices, "send") }
-                    if choices.send2 == option.value { choices = remove(choices, "send2") }
-                    if choices.discard == option.value { choices = remove(choices, "discard") }
+                  if assigned {
+                    let slotKey = choices.send == option.value ? "send" : (choices.send2 == option.value ? "send2" : "discard")
+                    choices = remove(choices, slotKey)
+                    handAction = slotKey
+                  } else {
                     choices = set(choices, handAction, option.value)
                     if handAction == "send" && choices.send2 == null && game.groups.any(g => g.key == "send2") { handAction = "send2" }
                   }
-                } else if illustrated && option.artwork != null { previewCard = option }
+                  handPulseCard = option.value; handPulse = 0.24
+                } else if !editable && illustrated && option.artwork != null && handReady { previewCard = option }
               }
-              Box {
-                fill: width; height: tightTable ? 25 : 33; align: center
-                if illustrated && option.artwork != null { Image { src: option.artwork; fill: true; radius: 3; fit: contain; label: option.label } }
-                else { Text { text: option.glyph; color: tone; fontSize: 21; align: center } }
+              Box { height: assigned ? 1 + 5 * pulse : 7 }
+              Column {
+                fill: width; height: cardH; gap: 2; padding: 3; radius: 6; border: assigned ? 2 : 1
+                borderColor: assigned ? tone : rule
+                background: mix(panel, tone, assigned ? 0.22 + 0.13 * pulse : 0.04)
+                Box {
+                  fill: width; height: showDesk ? 76 : (tightTable ? 32 : 43); align: center
+                  if illustrated && option.artwork != null { Image { src: option.artwork; fill: true; radius: 3; fit: contain; label: option.label } }
+                  else { Text { text: option.glyph; color: tone; fontSize: 21; align: center } }
+                }
+                Text { text: option.label; color: assigned ? tone : parchment; font: sans; fontSize: showDesk ? 12 : 10; align: center; maxLines: 2 }
+                if assigned { Text { text: discarded ? "Сброс" : (choices.send2 == option.value ? "Письмо 2" : "Письмо"); color: tone; font: sans; fontSize: 9; align: center; maxLines: 1 } }
               }
-              Text { text: (discarded ? "× " : (sent ? "✓ " : "")) + option.label; color: sent || discarded ? tone : parchment; font: sans; fontSize: 10; align: center; maxLines: 2 }
             }
           }
         }
       }
-      if editable { TurnAction {} }
+      if editable && livingMobile { TurnAction {} }
     }
   }
 
@@ -2027,7 +2067,7 @@ app "Письма призрака" {
                 Action { label: item.label; hot: false }
               }
             }
-            Text { text: "4.1.0 · Living Table"; color: dim; font: sans; fontSize: 11; align: center }
+            Text { text: "4.2.0 · Living Table"; color: dim; font: sans; fontSize: 11; align: center }
           }
         } else if setup {
           Column {
@@ -2406,64 +2446,10 @@ app "Письма призрака" {
                   }
                   if sheet.brief != "" { Copy { body: sheet.brief } }
                 }
-                if phase == "mail" {
+                if phase == "mail" && showDesk {
                   let hand = sheet.groups.find(g => g.key == "send")
-                  if showDesk { CategoryLabel { label: "Почта · выбери карту"; tint: gold } }
-                  if showDesk && intentCard != null { Copy { body: "Личный замысел: ${intentCard.label}" } }
-                  if showDesk {
-                  Row {
-                    gap: 5
-                    for slot in sheet.groups.filter(g => g.key == "send" || g.key == "send2" || g.key == "discard") key slot.key {
-                      let chosen = hand.options.find(c => c.value == get(choices, slot.key, null))
-                      let tone = slot.key == "discard" ? ash : gold
-                      Column {
-                        weight: 1; gap: 4; padding: 7; radius: 8; border: 1
-                        background: mix(panel, tone, handAction == slot.key ? 0.23 : 0.05)
-                        borderColor: handAction == slot.key ? tone : rule
-                        onTap: handAction = slot.key
-                        Text { text: slot.key == "send" ? "✉ Письмо" : (slot.key == "send2" ? "✉ Второе" : "× Сброс"); color: tone; font: sans; fontSize: 12; fontWeight: 700; align: center }
-                        if illustrated {
-                          Box {
-                            height: 40; fill: width; align: center
-                            if chosen.artwork != null { Image { src: chosen.artwork; size: 38; radius: 4; fit: contain; label: chosen.label } }
-                            else if atmospheric && art.back != null && slot.key != "discard" { Image { src: art.back; size: 38; fit: contain; label: "Пустое письмо" } }
-                            else { Text { text: slot.key == "discard" ? "×" : "✉"; color: dim; fontSize: 26; align: center } }
-                          }
-                        }
-                        Box {
-                          height: 28; fill: width; align: center
-                          Text { text: chosen != null ? chosen.label : (slot.key == "discard" ? "Необязательно" : "Выбери карту"); color: chosen != null ? parchment : dim; font: sans; fontSize: 11; align: center; maxLines: 2 }
-                        }
-                      }
-                    }
-                  }
-                  CategoryLabel { label: "Твоя рука · ${len(hand.options)}"; tint: gold }
-                  Text { text: "Нажми карту, чтобы положить её в выбранное место. Нажми снова, чтобы вернуть."; color: dim; font: sans; fontSize: 11 }
-                  Grid {
-                    columns: handColumns; gap: 5
-                    for option in hand.options key option.value {
-                      let sent = choices.send == option.value || choices.send2 == option.value
-                      let discarded = choices.discard == option.value
-                      let detail = sent ? "В письмо" : (discarded ? "В сброс" : null)
-                      Box {
-                        fill: width; radius: 9
-                        onLongPress: { if illustrated && option.artwork != null && queued != token { previewCard = option } }
-                        onTap: {
-                          let current = get(choices, handAction, null)
-                          if current == option.value {
-                            choices = remove(choices, handAction)
-                          } else {
-                            if choices.send == option.value { choices = remove(choices, "send") }
-                            if choices.send2 == option.value { choices = remove(choices, "send2") }
-                            if choices.discard == option.value { choices = remove(choices, "discard") }
-                            choices = set(choices, handAction, option.value)
-                          }
-                        }
-                        TableCard { entry: set(option, "detail", detail); tint: discarded ? ash : gold; marked: sent || discarded; mini: false }
-                      }
-                    }
-                  }
-                  }
+                  if intentCard != null { Copy { body: "Личный замысел: ${intentCard.label}" } }
+                  DetectiveHand { hand: hand.options; editable: true }
                 }
                 let shownGroups = phase == "note" || phase == "truth" ? [] : (ballot ? [] : (phase == "mail" ? sheet.groups.filter(g => g.key != "send" && g.key != "send2" && g.key != "discard") : sheet.groups))
                 for section in shownGroups key section.key {
