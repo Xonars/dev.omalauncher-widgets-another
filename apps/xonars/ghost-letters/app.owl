@@ -572,7 +572,7 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/a698
           let hero = featured && letter.round == first(letters).round
           Column {
             fill: width; gap: 3; radius: 5; padding: 3; background: alpha(gold, hero ? 0.09 : 0.035)
-            Text { fill: width; text: (letter.round == 0 ? "Первая зацепка" : "Раунд ${letter.round}") + (letter.missing > 0 ? " · в архиве ${letter.missing}" : ""); color: dim; font: sans; fontSize: 10; align: hero ? center : start; maxLines: 1 }
+            Text { fill: width; text: (letter.round == 0 ? "Первая зацепка" : "Раунд ${letter.round}") + (letter.missing > 0 ? " · в архиве ${letter.missing}" : ""); color: dim; font: sans; fontSize: 10; align: hero ? "center" : "start"; maxLines: 1 }
             if len(letter.cards) == 0 {
               Text { text: "Без новых подсказок"; color: dim; font: sans; fontSize: 12; maxLines: 2 }
             } else {
