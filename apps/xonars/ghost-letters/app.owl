@@ -47,11 +47,11 @@ def install(url, digest, entry):
                 os.replace(temporary, target)
         marker.write_text(digest)
 
-install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/919f7034e729ecf3b61254641ac71cd5810d0e6b3dc1f706d6c5211decf95556.zip', '919f7034e729ecf3b61254641ac71cd5810d0e6b3dc1f706d6c5211decf95556', 'xonars-ghost-letters')
+install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/a698f63ad0932aa8c41a6cc380f4c3fadfe03b60f3989e1ecc4450b823533c3e.zip', 'a698f63ad0932aa8c41a6cc380f4c3fadfe03b60f3989e1ecc4450b823533c3e', 'xonars-ghost-letters')
 """
   let storeInstall = "python -c ${sh(storeBootstrap)}"
 
-  meta { owl: 21; description: "Карточное расследование с тайной перепиской · ресурсы при первом запуске"; version: "4.3.0"; category: "games" ; license: "MIT" }
+  meta { owl: 21; description: "Карточное расследование с тайной перепиской · ресурсы при первом запуске"; version: "4.4.0"; category: "games" ; license: "MIT" }
   title: "Письма призрака"
   icon: appIcon
   requires { pacman: ["python"] }
@@ -150,6 +150,10 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/919f
   let shownPage = showDesk && (evidence == "board" || evidence == "letters") ? "" : evidence
   let livingMobile = !showDesk && !homeOpen && shownPage == "" && phase != "result" && phase != "role" && phase != "setup" && phase != ""
   let tightTable = layoutHeight < 670 || layoutWidth < 330
+  // Prioritize the scene for the current phase, without changing available actions.
+  let letterStage = phase == "reveal"
+  let cardArtHeight = tightTable ? 34 : (letterStage ? 38 : 46)
+  let stageTask = get({mail: "ТВОЙ ХОД · ПИСЬМО", note: "ТВОЙ ХОД · РЕПЛИКА", statement: "СЛУШАЕМ ДЕТЕКТИВА", reveal: "ПИСЬМО ПОЛУЧЕНО", ballot: "ТАЙНЫЙ ГОЛОС"}, phase, "")
   let privateTurn = game.actor != null
   let solo = game.local_count == 1
   // Always enter the morning mail automatically, but do not skip public speeches in normal play.
@@ -392,17 +396,15 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/919f
     let markText = personal == "likely" ? "✓ Вероятно" : (personal == "unlikely" ? "× Исключаю" : "")
     if compactLiveCard || (illustrated && entry.artwork != null) {
       Column {
-        fill: width; gap: compactLiveCard ? 1 : 3; padding: compactLiveCard ? 3 : 4; radius: 7; border: 1
-        borderColor: marked ? tone : (entry.correct || entry.voted || markText != "" ? personalTone : alpha(tone, 0.38))
-        background: mix(panel, tone, marked ? 0.28 : 0.075)
+        fill: width; gap: 2; padding: 3; radius: 5; border: marked ? 2 : 1
+        borderColor: marked ? tone : (entry.correct || entry.voted || markText != "" ? personalTone : alpha(tone, 0.48))
+        background: boardColumn ? mix(shell, tone, marked ? 0.38 : 0.17) : mix(panel, tone, marked ? 0.28 : 0.075)
+        if illustrated && entry.artwork != null { Image { src: entry.artwork; fill: width; height: compactLiveCard ? cardArtHeight : (boardColumn ? (showDesk ? 62 : 46) : (mini ? 72 : (showDesk ? 85 : 100))); radius: 3; fit: contain; label: entry.label } }
+        else { Text { text: entry.glyph; color: tone; fontSize: 23; align: center } }
         Box {
-          fill: width; height: compactLiveCard ? (tightTable ? 28 : 36) : (boardColumn ? (layoutWidth >= 400 ? 45 : 38) : (mini ? 72 : (showDesk ? 85 : 100))); align: center
-          if illustrated && entry.artwork != null { Image { src: entry.artwork; fill: true; radius: 4; fit: contain; label: entry.label } }
-          else { Text { text: entry.glyph; color: tone; fontSize: 23; align: center } }
-        }
-        Box {
-          height: boardColumn ? (compactLiveCard ? 24 : 25) : (mini ? 30 : 34); fill: width; align: center
-          Text { text: boardColumn ? (marked ? "✓ " : "") + (markText != "" ? (personal == "likely" ? "• " : "× ") : "") + entry.label : entry.label; font: sans; fontSize: boardColumn ? (compactLiveCard ? 10 : 11) : (mini ? 11 : 13); fontWeight: 700; align: center; maxLines: 2; color: boardColumn && markText != "" ? personalTone : parchment }
+          height: boardColumn ? (compactLiveCard ? 23 : 26) : (mini ? 30 : 34); fill: width; align: center
+          radius: 3; background: boardColumn ? mix(panel, tone, marked ? 0.78 : 0.58) : alpha(panel, 0)
+          Text { fill: width; text: boardColumn ? (marked ? "✓ " : "") + (markText != "" ? (personal == "likely" ? "• " : "× ") : "") + entry.label : entry.label; font: sans; fontSize: boardColumn ? (compactLiveCard ? 10 : 11) : (mini ? 11 : 13); fontWeight: 700; align: center; maxLines: 2; color: boardColumn ? ink : parchment }
         }
         if !compactLiveCard && ((!boardColumn && marked) || detail != "") {
           Text { text: marked ? (detail != "" ? "✓ ${detail}" : "✓ Выбрано") : detail; color: tone; font: sans; fontSize: 10; fontWeight: 650; align: center; maxLines: 2 }
@@ -467,7 +469,7 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/919f
     let compactBoard = (illustrated || livingMobile) && len(rows) == 3
     let testGroup = game.groups.find(g => g.key == "test" || g.key == "lead")
     Column {
-      fill: width; gap: 4
+      fill: width; gap: 5; padding: interactive ? 4 : 0; radius: 8; background: interactive ? alpha(shell, 0.40) : alpha(shell, 0)
       if interactive && phase != "board" && !livingMobile { CategoryLabel { label: "Стол расследования" } }
       if interactive && phase == "mail" {
         Row {
@@ -481,7 +483,7 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/919f
         let categoryGroup = game.groups.find(g => g.key == category.key)
         Column {
           fill: width; gap: 3
-          Text { text: category.label; color: tone; font: sans; fontSize: 12; fontWeight: 700 }
+          Text { fill: width; text: category.label + (ballot && activeBallot.key == category.key && interactive ? " · ВЫБОР" : ""); color: tone; font: sans; fontSize: 13; fontWeight: 700; letterSpacing: 0.6; padding: [3, 1]; background: alpha(tone, 0.07); radius: 3 }
           Grid {
             columns: compactBoard ? (livingMobile ? 4 : (showDesk || layoutWidth < 320 ? 2 : 4)) : 2
             gap: 4
@@ -493,7 +495,7 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/919f
               let categoryAllowed = categoryGroup != null && categoryGroup.options.any(o => o.value == clue.value)
               let selectingTest = interactive && phase == "note" && replyMode == "letter"
               let selectingCategory = interactive && categoryAllowed && (phase == "truth" || (phase == "note" && replyMode == "version") || (ballot && activeBallot.key == category.key))
-              let selected = interactive && ((phase == "mail" && intentCard.value == clue.value) || (selectingTest && testPicks.any(v => v == clue.value)) || (selectingCategory && get(choices, category.key, null) == clue.value))
+              let selected = interactive && ((phase == "mail" && intentCard.value == clue.value) || (selectingTest && testPicks.any(v => v == clue.value)) || ((selectingCategory || ballot) && get(choices, category.key, null) == clue.value))
               let spokenVersion = interactive && phase == "statement" && (game.statement.clues ?? []).any(c => c.value == clue.value)
                let spokenTest = interactive && phase == "statement" && (game.statement.tests ?? []).any(c => c.value == clue.value)
                let spoken = spokenVersion || spokenTest
@@ -552,56 +554,39 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/919f
 
   // Public letters arrive newest first from game.py; preserve their order.
   component LettersPanel(letters) {
+    let featured = livingMobile && letterStage
     Column {
-      fill: width; gap: 3; padding: 5; radius: 9; border: 1; borderColor: rule
-      background: mix(panel, gold, 0.055 + 0.14 * clamp(revealPulse / 0.45, 0, 1))
+      fill: width; gap: featured ? 6 : 3; padding: featured ? 8 : 5; radius: 9; border: 1
+      borderColor: featured ? gold : rule
+      background: mix(panel, gold, (featured ? 0.14 : 0.055) + 0.14 * clamp(revealPulse / 0.45, 0, 1))
       Row {
-        fill: width; height: livingMobile ? 21 : 32; gap: 5; align: center
+        fill: width; height: livingMobile ? (featured ? 26 : 23) : 32; gap: 5; align: center
         onTap: lettersPanelOpen = !lettersPanelOpen
-        Text { text: "✉"; color: gold; fontSize: 16 }
-        Text { text: mailPulse > 0 && solo && !covered ? "Письмо отправлено" : "Письма призрака"; color: mailPulse > 0 && solo && !covered ? moss : gold; font: sans; fontSize: 14; fontWeight: 700; weight: 1; maxLines: 1 }
-        Text { text: livingMobile && len(letters) > 0 ? (first(letters).round == 0 ? "Первая зацепка" : "Раунд ${first(letters).round}") : "${len(letters)}"; color: dim; font: sans; fontSize: 10 }
-        if len(letters) > 1 { Text { text: lettersPanelOpen ? "⌃" : "⌄"; color: gold; fontSize: 16 } }
+        Text { text: mailPulse > 0 && solo && !covered ? "✉ Письмо отправлено" : (featured ? "✉ Призрак прислал письмо" : "✉ Письма призрака"); color: mailPulse > 0 && solo && !covered ? moss : gold; font: sans; fontSize: featured ? 14 : 12; fontWeight: 700; weight: 1; maxLines: 1 }
+        Text { text: "${len(letters)} · " + (lettersPanelOpen ? "⌃" : "⌄"); color: gold; font: sans; fontSize: 11 }
       }
-      Column {
-        gap: 3
-        if len(letters) == 0 {
-          Text { text: "Первая зацепка ещё не открыта."; color: dim; font: sans; fontSize: 12 }
-        } else {
+      if len(letters) == 0 {
+        Text { text: "Первая зацепка ещё не открыта."; color: dim; font: sans; fontSize: 12 }
+      } else {
+        for letter in (lettersPanelOpen ? letters : [first(letters)]) key letter.round {
+          let hero = featured && letter.round == first(letters).round
           Column {
-            gap: 3
-            for letter in (lettersPanelOpen ? letters : [first(letters)]) key letter.round {
-              Row {
-                fill: width; gap: 4; padding: livingMobile ? 1 : 4; align: center; radius: 6
-                background: alpha(gold, 0.045)
-                if !livingMobile || lettersPanelOpen { Column {
-                  width: 74; gap: 1
-                  Text { text: letter.round == 0 ? "Первая зацепка" : "Раунд ${letter.round}"; color: gold; font: sans; fontSize: 12; fontWeight: 700; maxLines: 2 }
-                  if letter.round > 0 && letter.missing > 0 { Text { text: "Архив · ${letter.missing}"; color: dim; font: sans; fontSize: 10; maxLines: 1 } }
-                } }
-                if len(letter.cards) == 0 {
-                  Text { text: "Без новых подсказок"; color: dim; font: sans; fontSize: 12; weight: 1; maxLines: 2 }
-                } else {
+            fill: width; gap: 3; radius: 5; padding: 3; background: alpha(gold, hero ? 0.09 : 0.035)
+            Text { fill: width; text: (letter.round == 0 ? "Первая зацепка" : "Раунд ${letter.round}") + (letter.missing > 0 ? " · в архиве ${letter.missing}" : ""); color: dim; font: sans; fontSize: 10; align: hero ? "center" : "start"; maxLines: 1 }
+            if len(letter.cards) == 0 {
+              Text { text: "Без новых подсказок"; color: dim; font: sans; fontSize: 12; maxLines: 2 }
+            } else {
+              Grid {
+                columns: min(3, max(1, len(letter.cards))); gap: 4
+                for clue in letter.cards key clue.value {
+                  let tone = get(markColors, clue.mark, gold)
                   Column {
-                    weight: 1
-                    Grid {
-                      columns: livingMobile ? min(3, max(1, len(letter.cards))) : (len(letter.cards) > 1 && layoutWidth >= 340 ? 2 : 1)
-                      gap: 3
-                      for clue in letter.cards key clue.value {
-                        let tone = get(markColors, clue.mark, gold)
-                        Row {
-                          fill: width; gap: 4; align: center; padding: 3; radius: 5; background: mix(panel, tone, 0.10)
-                          onTap: { if illustrated && clue.artwork != null { previewCard = clue } }
-                          if illustrated && clue.artwork != null { Image { src: clue.artwork; size: livingMobile ? 23 : 29; radius: 3; fit: contain; label: clue.label } }
-                          else { Text { text: clue.glyph; color: tone; fontSize: 14 } }
-                          Column {
-                            weight: 1; gap: 1
-                            Text { text: clue.label; color: parchment; font: sans; fontSize: 11; maxLines: 2 }
-                            if clue.mark != null { Text { text: clue.mark; color: tone; font: sans; fontSize: 10; maxLines: 1 } }
-                          }
-                        }
-                      }
-                    }
+                    fill: width; gap: 2; align: center; padding: 3; radius: 5; border: 1; borderColor: alpha(tone, hero ? 0.85 : 0.32); background: mix(panel, tone, hero ? 0.23 : 0.08)
+                    onTap: { if illustrated && clue.artwork != null && !covered { previewCard = clue } }
+                    onLongPress: { if illustrated && clue.artwork != null && !covered { previewCard = clue } }
+                    if illustrated && clue.artwork != null { Image { src: clue.artwork; fill: width; height: hero ? min(102, max(54, layoutHeight * 0.13)) : 30; radius: 3; fit: contain; label: clue.label } }
+                    else { Text { text: clue.glyph; color: tone; fontSize: hero ? 28 : 17; align: center } }
+                    Text { fill: width; text: clue.label + (clue.mark != null ? " · ${clue.mark}" : ""); color: hero ? parchment : tone; font: sans; fontSize: hero ? 12 : 10; fontWeight: 700; align: center; maxLines: 2 }
                   }
                 }
               }
@@ -612,20 +597,18 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/919f
     }
   }
 
-  // The board stays ahead of all phase-specific content.
+  // The newest public letter sits above the board; the entire table remains reachable.
   component LivingBoard(rows, letters) {
     Column {
-      fill: width; gap: 4
+      fill: width; gap: 5
+      if phase != "board" { LettersPanel { letters: letters } }
       if phase != "board" {
-        Row {
-          align: center; gap: 4
-          onTap: boardPanelOpen = !boardPanelOpen
-          Text { text: "Стол расследования"; color: parchment; font: serif; fontSize: 19; weight: 1 }
-          Text { text: boardPanelOpen ? "⌃" : "12 улик  ⌄"; color: gold; fontSize: 12 }
+        Box {
+          fill: width; padding: [3, 2]; onTap: boardPanelOpen = !boardPanelOpen
+          Text { fill: width; text: "Стол расследования · " + (boardPanelOpen ? "⌃" : "12 улик  ⌄"); color: parchment; font: serif; fontSize: 17; maxLines: 1; align: center }
         }
       }
       if phase == "board" || boardPanelOpen { Table { rows: rows; interactive: true } }
-      if phase != "board" { LettersPanel { letters: letters } }
     }
   }
 
@@ -723,10 +706,10 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/919f
   component DetectiveHand(hand, editable = false) {
     let mailSlots = game.groups.filter(g => g.key == "send" || g.key == "send2" || g.key == "discard")
     let handReady = queued != token && !covered
-    let cardH = showDesk ? 126 : (tightTable ? 66 : 81)
+    let cardH = showDesk ? 126 : (tightTable ? 76 : 96)
     Column {
-      fill: width; gap: 4; padding: 5; radius: 9; border: 1; borderColor: rule
-      background: mix(panel, gold, 0.055)
+      fill: width; gap: 4; padding: 5; radius: 9; border: 1; borderColor: editable ? gold : rule
+      background: mix(shell, gold, editable ? 0.14 : 0.055)
       Row {
         align: center; gap: 5; onTap: { if handReady { detectiveHandOpen = !detectiveHandOpen } }
         Text { text: editable ? (handAction == "discard" ? (choices.discard == null ? "Выбери карту для сброса" : "Сброс выбран") : (handAction == "send2" ? (choices.send2 == null ? "Выбери второе письмо" : "Второе письмо выбрано") : (choices.send == null ? "Выбери карту для письма" : "Письмо готово к отправке"))) : "Твоя рука · ${len(hand)}"; color: gold; font: sans; fontSize: 13; fontWeight: 700; weight: 1 }
@@ -786,10 +769,10 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/919f
               Column {
                 fill: width; height: cardH; gap: 2; padding: 3; radius: 6; border: assigned ? 2 : 1
                 borderColor: assigned ? tone : rule
-                background: mix(panel, tone, assigned ? 0.22 + 0.13 * pulse : 0.04)
-                if illustrated && option.artwork != null { Image { src: option.artwork; fill: width; height: showDesk ? 76 : (tightTable ? 32 : 43); radius: 3; fit: contain; label: option.label } }
+                background: mix(shell, tone, assigned ? 0.42 + 0.13 * pulse : 0.18)
+                if illustrated && option.artwork != null { Image { src: option.artwork; fill: width; height: showDesk ? 76 : (tightTable ? 40 : 54); radius: 3; fit: contain; label: option.label } }
                 else { Text { text: option.glyph; color: tone; fontSize: 21; align: center } }
-                Text { text: (assigned ? (discarded ? "× " : (choices.send2 == option.value ? "2 · " : "✉ ")) : "") + option.label; color: assigned ? tone : parchment; font: sans; fontSize: showDesk ? 12 : 10; align: center; maxLines: 2 }
+                Text { fill: width; text: (assigned ? (discarded ? "× " : (choices.send2 == option.value ? "2 · " : "✉ ")) : "") + option.label; color: ink; background: mix(panel, tone, assigned ? 0.82 : 0.60); radius: 3; padding: 2; font: sans; fontSize: showDesk ? 12 : 10; align: center; maxLines: 2 }
               }
             }
           }
@@ -971,26 +954,44 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/919f
   }
 
   component LiveStatement(player, opinion, progress) {
+    let expanded = get(fullSpeech, "details-" + player, false)
+    let claimCards = opinion.claim != null ? [{card: opinion.claim, kind: "Письмо", tint: gold}] : []
+    let testCards = (opinion.tests ?? []).map(card => {card: card, kind: "Проверка", tint: violet})
+    let versionCards = (opinion.clues ?? []).map(card => {card: card, kind: card.category, tint: get(categoryColors, card.key, gold)})
+    let refs = claimCards + testCards + versionCards
     Column {
-      fill: width; gap: 5; padding: livingMobile && phase == "statement" ? 3 : 9; radius: 8; background: panel; border: livingMobile && phase == "statement" ? 0 : 1; borderColor: gold
-      if !livingMobile || phase != "statement" { Row {
-        align: center; gap: 5
-        Box { size: 30; radius: 15; align: center; background: plum; Text { text: sub(player ?? "?", 0, 1); color: gold; font: serif; fontSize: 18 } }
-        Text { text: player; color: parchment; font: sans; fontSize: 15; fontWeight: 700; weight: 1 }
-        Text { text: progress; color: dim; font: sans; fontSize: 11 }
-      } }
-      if opinion != null && opinion.speech != null && opinion.speech != "" {
-        Copy { body: opinion.speech; shade: parchment }
-        if opinion.suspect != null {
-          Text { text: "Подозревает → ${opinion.suspect}${opinion.reason != "" ? ": " + opinion.reason : ""}"; color: ash; font: sans; fontSize: 12 }
+      fill: width; gap: 4; padding: 4; radius: 7; background: mix(panel, gold, 0.045)
+      if !livingMobile || phase != "statement" {
+        Text { fill: width; text: player + " · " + progress; color: gold; font: serif; fontSize: 17; maxLines: 2 }
+      }
+      if opinion == null {
+        Copy { body: "Пропускает ход." }
+      } else {
+        if !expanded {
+          Text { fill: width; text: opinion.suspect != null ? "Подозревает → ${opinion.suspect}" : "Не заявляет подозрение"; color: opinion.suspect != null ? ash : moss; font: sans; fontSize: 12; fontWeight: 700; maxLines: 2 }
+          if opinion.reason != null && opinion.reason != "" && opinion.suspect != null { Text { fill: width; text: opinion.reason; color: parchment; fontSize: 11; maxLines: 2 } }
+          if len(refs) > 0 {
+            Grid {
+              columns: min(3, len(refs)); gap: 3
+              for item, i in refs key i {
+                Column {
+                  fill: width; padding: 3; gap: 1; radius: 4; background: alpha(item.tint, 0.12); border: 1; borderColor: alpha(item.tint, 0.36)
+                  onTap: { if illustrated && item.card.artwork != null && !covered { previewCard = item.card } }
+                  if illustrated && item.card.artwork != null { Image { src: item.card.artwork; fill: width; height: 30; fit: contain; radius: 3; label: item.card.label } }
+                  Text { fill: width; text: item.kind + "\n" + item.card.label; color: item.tint; fontSize: 10; align: center; maxLines: 3 }
+                }
+              }
+            }
+          }
+          if opinion.stance != "" && opinion.stance != null { Text { text: opinion.stance; color: dim; fontSize: 11 } }
         }
-        if get(fullSpeech, "details-" + player, false) { Opinion { player: player; opinion: opinion } }
         Box {
-          fill: width; padding: 4
-          onTap: fullSpeech = set(fullSpeech, "details-" + player, !get(fullSpeech, "details-" + player, false))
-          Text { text: get(fullSpeech, "details-" + player, false) ? "Скрыть детали" : "Письмо · проверки · версии ›"; color: gold; font: sans; fontSize: 12 }
+          fill: width; padding: 5; radius: 5; background: alpha(gold, 0.09)
+          onTap: fullSpeech = set(fullSpeech, "details-" + player, !expanded)
+          Text { fill: width; text: expanded ? "Свернуть реплику ⌃" : "Читать полную реплику ›"; color: gold; font: sans; fontSize: 12; align: center }
         }
-      } else { Opinion { player: player; opinion: opinion; spotlight: true } }
+        if expanded { Opinion { player: player; opinion: opinion; spotlight: true } }
+      }
     }
   }
 
@@ -1036,21 +1037,20 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/919f
           Column {
             fill: width; gap: 2
             onTap: phasePanelOpen = !phasePanelOpen
-            Text { fill: width; text: (phase == "note" ? "Твоя реплика" : game.speaker + " высказывается") + (phasePanelOpen ? "  ⌃" : "  ⌄"); color: parchment; font: sans; fontSize: 13; fontWeight: 700; maxLines: 1 }
+            Text { fill: width; text: (phase == "note" ? "✦ ТВОЙ ХОД · реплика" : game.speaker + " высказывается") + (phasePanelOpen ? "  ⌃" : "  ⌄"); color: gold; font: sans; fontSize: 14; fontWeight: 700; maxLines: 1 }
             Text { fill: width; text: discussionProgress; color: gold; fontSize: 11; maxLines: 1 }
           }
           if phasePanelOpen {
             if phase == "note" { ReplyModes { groups: game.groups } }
             Column {
-              height: phase == "note" ? min(146, max(62, layoutHeight * 0.19)) : min(145, max(62, layoutHeight * 0.19))
+              height: phase == "note" ? min(160, max(70, layoutHeight * 0.22)) : (get(fullSpeech, "details-" + game.speaker, false) ? min(250, max(90, layoutHeight * 0.34)) : min(164, max(80, layoutHeight * 0.23)))
               scroll: true; gap: 3
               if phase == "note" { ReplyEditor { groups: game.groups } }
               else { LiveStatement { player: game.speaker; opinion: game.statement; progress: discussionProgress } }
             }
           }
         } else if phase == "reveal" {
-          Text { text: "Призрак ответил"; color: gold; font: serif; fontSize: 18 }
-          Text { text: "Изучи письма и сопоставь их с уликами."; color: parchment; font: sans; fontSize: 11 }
+          Text { fill: width; text: "✦ Сопоставь письмо с уликами"; color: gold; font: serif; fontSize: 16; align: center; maxLines: 2 }
         } else if ballot {
           if ballotConfirm && !missing {
             Column {
@@ -1099,7 +1099,7 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/919f
         let nextUp = discussion && game.flow.next_speaker == player.value
         Column {
           fill: width; gap: 1; padding: 3; radius: 6; border: 1; borderColor: selected ? ash : (speaking || nextUp || eligible || replyEligible || chatEligible || (!arrestVote && me) ? gold : rule)
-          background: selected ? mix(panel, ash, 0.30) : (speaking ? plum : panel)
+          background: selected ? mix(panel, ash, 0.30) : (speaking ? mix(plum, gold, 0.18) : (nextUp ? mix(panel, gold, 0.10) : alpha(panel, 0.80)))
           onTap: {
             if arrestVote {
               if eligible && queued == "" && !fastDiscussion && !covered {
@@ -1125,7 +1125,7 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/919f
               evidence = "notebook"
             }
           }
-          Text { text: sub(player.name, 0, 1); color: selected ? ash : (arrestVote && !eligible ? dim : gold); font: serif; fontSize: livingMobile ? 15 : 19; align: center }
+          Text { text: sub(player.name, 0, 1); color: selected ? ash : (arrestVote && !eligible ? dim : (spoken && !speaking ? moss : gold)); font: serif; fontSize: livingMobile ? 17 : 21; align: center; background: alpha(speaking ? gold : (spoken ? moss : dim), 0.12); radius: 14; padding: [7, 2] }
           Text { text: player.name; color: parchment; font: sans; fontSize: 10; align: center; maxLines: 1 }
           Text { text: (replyPick || chatPicking && phase == "discussion") ? (selected ? "Выбран" : (replyEligible || chatEligible ? "Выбрать" : "—")) : (arrestVote ? (selected ? "Выбран" : (eligible ? "Выбрать" : "—")) : (game.round == 0 ? (me ? "Ты" : player.seat) : (player.value == 0 ? "" : (discussion ? (speaking ? (phase == "note" ? "Твой ход" : "Говорит") : (spoken ? "Сказал ✓" : (nextUp ? "Следующий" : "Ждёт"))) : (me ? "Ты" : ""))))); color: selected ? ash : (speaking || nextUp || eligible ? gold : dim); font: sans; fontSize: 10; align: center; maxLines: 1 }
           if player.suspicions > 0 { Text { text: "↑ ${player.suspicions}"; color: ash; font: sans; fontSize: 10; align: center } }
@@ -1278,7 +1278,7 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/919f
         Row {
           align: center; gap: 4
           Text { text: "Раунд ${current}/${total}"; color: gold; font: sans; fontSize: 12; fontWeight: 700; weight: 1 }
-          Text { text: phase == "mail" ? "Твой ход · отправь письмо" : (phase == "reveal" ? "Ход Призрака" : phaseLabel); color: parchment; font: sans; fontSize: 11; maxLines: 1 }
+          Text { text: stageTask != "" ? stageTask : phaseLabel; color: parchment; font: sans; fontSize: 10; maxLines: 1 }
         }
       } else { RuleLabel { heading: "РАУНД ${current} ИЗ ${total}" } }
       if !livingMobile { Row {
@@ -1298,8 +1298,8 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/919f
           weight: 1; gap: 2; padding: livingMobile ? 0 : 3; radius: 6
           background: livingMobile ? alpha(panel, 0) : (stage == step.index ? alpha(gold, 0.14) : alpha(panel, 0.7))
           border: livingMobile ? 0 : 1; borderColor: stage == step.index ? gold : rule
-          if livingMobile { Box { fill: width; height: 3; radius: 2; background: step.index < stage ? moss : (stage == step.index ? gold : rule) } }
-          Text { text: livingMobile ? step.label : "${step.index < stage ? "✓" : (step.index == stage ? step.glyph : "○")} ${step.label}"; color: step.index < stage ? moss : (stage == step.index ? gold : dim); font: sans; fontSize: 11; align: center; maxLines: 1 }
+          if livingMobile { Box { fill: width; height: stage == step.index ? 4 : 2; radius: 2; background: step.index < stage ? moss : (stage == step.index ? gold : rule) } }
+          Text { text: livingMobile ? (stage == step.index ? step.glyph + " " : "") + step.label : "${step.index < stage ? "✓" : (step.index == stage ? step.glyph : "○")} ${step.label}"; color: step.index < stage ? moss : (stage == step.index ? gold : dim); font: sans; fontSize: 11; align: center; maxLines: 1 }
         }
       }
     }
@@ -1807,7 +1807,7 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/919f
     fill: true
     background: shell
     if atmospheric && art.table != null {
-      Image { src: art.table; fill: true; fit: cover; opacity: 0.22; label: "" }
+      Image { src: art.table; fill: true; fit: cover; opacity: 0.13; label: "" }
     }
   Column {
     fill: true
@@ -1878,8 +1878,8 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/919f
         if previewCard != null && !covered {
           Column {
             weight: 1; scroll: true; gap: 10; padding: 12
-            Text { text: previewCard.label; font: serif; fontSize: 28; color: parchment; align: center }
-            Image { src: previewCard.artwork; fill: width; height: min(340, layoutHeight * 0.52); radius: 8; fit: contain; label: previewCard.label }
+            Text { fill: width; text: "УЛИКА · " + previewCard.label; font: serif; fontSize: 24; color: gold; align: center; maxLines: 2 }
+            Image { src: previewCard.artwork; fill: width; height: min(540, layoutHeight * 0.65); radius: 8; fit: contain; label: previewCard.label }
             if previewCard.detail != null { Copy { body: previewCard.detail } }
             if previewCard.mark != null { RuleLabel { heading: previewCard.mark } }
           }
@@ -2105,7 +2105,7 @@ install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/919f
                 Action { label: item.label; hot: false }
               }
             }
-            Text { text: "4.3.0 · Living Table"; color: dim; font: sans; fontSize: 11; align: center }
+            Text { text: "4.4.0 · Investigation Stage"; color: dim; font: sans; fontSize: 11; align: center }
           }
         } else if setup {
           Column {

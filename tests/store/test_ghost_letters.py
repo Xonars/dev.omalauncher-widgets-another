@@ -733,7 +733,7 @@ class GhostLettersRules(unittest.TestCase):
                      ROOT / "apps/xonars/ghost-letters/app.owl"):
             source = path.read_text()
             letters = source.split("  component LettersPanel(", 1)[1].split("  component LivingBoard(", 1)[0]
-            self.assertIn("fill: width; height: livingMobile ? 21 : 32", letters)
+            self.assertIn("fill: width; height: livingMobile ? (featured ? 26 : 23) : 32", letters)
             self.assertNotIn('text: "Все"', letters)
             self.assertIn('fontWeight: 700; weight: 1; maxLines: 1', letters)
             self.assertIn('Table { rows: rows; editable: true }', source)
@@ -1141,7 +1141,7 @@ class GhostLettersRules(unittest.TestCase):
             for marker in ("Выбери карту для письма", "Сброс (необяз.)",
                            "Сначала выбери письмо", "Отправить: ${mailCard.label}",
                            "Что хочешь проверить? · необязательно",
-                           "Твой ход · отправь письмо", "compactLiveCard"):
+                           "ТВОЙ ХОД · ПИСЬМО", "compactLiveCard"):
                 self.assertIn(marker, source)
             self.assertIn('if !livingMobile && phase != "mail" {', source)
             self.assertIn('choices = set(choices, handAction, option.value)', source)
@@ -1191,6 +1191,24 @@ class GhostLettersRules(unittest.TestCase):
             self.assertIn("investigationPerson = person.outgoing_pid", source)
             self.assertIn("selected.outgoing_reason", source)
             self.assertIn("previewCard = opinion.claim", source)
+
+    def test_investigation_stage_focus_and_public_card_references(self):
+        for path in (ROOT / "local/phone-widgets/ghost-letters.owl",
+                     ROOT / "apps/xonars/ghost-letters/app.owl"):
+            source = path.read_text()
+            letters = source.split("component LettersPanel(letters)", 1)[1].split("component LivingBoard", 1)[0]
+            self.assertIn("let featured = livingMobile && letterStage", letters)
+            self.assertIn("hero ? min(102, max(54, layoutHeight * 0.13)) : 30", letters)
+            self.assertIn("previewCard = clue", letters)
+            speech = source.split("component LiveStatement(", 1)[1].split("component BallotTabs", 1)[0]
+            self.assertIn("opinion.claim", speech)
+            self.assertIn("opinion.tests", speech)
+            self.assertIn("opinion.clues", speech)
+            self.assertIn('kind: "Проверка"', speech)
+            self.assertIn("previewCard = item.card", speech)
+            self.assertIn("if expanded { Opinion", speech)
+            self.assertIn("|| ballot) && get(choices, category.key, null)", source)
+            self.assertNotIn("game.actor", speech)
 
     def test_store_version_matches_engine_and_local_owl(self):
         import re
@@ -1316,12 +1334,12 @@ class LivingTableUiTests(unittest.TestCase):
     for path in (ROOT / "local/phone-widgets/ghost-letters.owl", ROOT / "apps/xonars/ghost-letters/app.owl"):
         source = path.read_text()
         board = source.split("component LivingBoard(rows, letters)", 1)[1].split("component TurnAction", 1)[0]
-        self.assertLess(board.index("Table { rows: rows; interactive: true }"), board.index("LettersPanel { letters: letters }"))
+        self.assertLess(board.index("LettersPanel { letters: letters }"), board.index("Table { rows: rows; interactive: true }"))
         hand = source.split("component DetectiveHand(hand, editable = false)", 1)[1].split("component ChatComposer", 1)[0]
         # Keep one compact row on mobile, with adaptive columns on wide displays.
         self.assertIn("columns: showDesk ? min(handColumns, max(1, len(hand))) : min(5, max(1, len(hand)))", hand)
         self.assertNotIn("layoutHeight >= 740", hand)
-        self.assertIn("let cardH = showDesk ? 126 : (tightTable ? 66 : 81)", hand)
+        self.assertIn("let cardH = showDesk ? 126 : (tightTable ? 76 : 96)", hand)
         self.assertIn("height: cardH + 8", hand)
         # Mobile owns the dock; wide layouts use the existing outer TurnAction.
         self.assertIn("if editable && livingMobile { TurnAction {} }", hand)
