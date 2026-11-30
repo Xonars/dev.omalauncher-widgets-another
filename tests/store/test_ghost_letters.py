@@ -1295,10 +1295,14 @@ class LivingTableUiTests(unittest.TestCase):
         board = source.split("component LivingBoard(rows, letters)", 1)[1].split("component TurnAction", 1)[0]
         self.assertLess(board.index("Table { rows: rows; interactive: true }"), board.index("LettersPanel { letters: letters }"))
         hand = source.split("component DetectiveHand(hand, editable = false)", 1)[1].split("component ChatComposer", 1)[0]
-        self.assertIn("columns: min(5, max(1, len(hand)))", hand)
+        # Keep one compact row on mobile, with adaptive columns on wide displays.
+        self.assertIn("columns: showDesk ? min(handColumns, max(1, len(hand))) : min(5, max(1, len(hand)))", hand)
         self.assertNotIn("layoutHeight >= 740", hand)
-        self.assertIn("height: tightTable ? 57 : 65", hand)
-        self.assertIn("if editable { TurnAction {} }", hand)
+        self.assertIn("let cardH = showDesk ? 126 : (tightTable ? 66 : 81)", hand)
+        self.assertIn("height: cardH + 8", hand)
+        # Mobile owns the dock; wide layouts use the existing outer TurnAction.
+        self.assertIn("if editable && livingMobile { TurnAction {} }", hand)
+        self.assertIn("else { TurnAction {} }", source)
         panel = source.split("component PhasePanel()", 1)[1].split("component TablePlayers", 1)[0]
         for marker in ("DetectiveHand {", "ReplyEditor {", "LiveStatement {", "BallotTabs {", "ChatComposer {}", "TurnAction {}", "scroll: true"):
             self.assertIn(marker, panel)
