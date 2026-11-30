@@ -24,7 +24,7 @@ import uuid
 HERE = Path(__file__).resolve().parent
 STATE_DIR = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "ghost-letters"
 ANALYTICS_SCHEMA = 1
-GAME_VERSION = "4.2.0"
+GAME_VERSION = "4.3.0"
 BOT_VERSION = "6.2.0"
 CATEGORIES = ("Мотив", "Место", "Способ")
 STANCES = ("Пока не уверен", "Предварительная версия", "Уверенная версия")
@@ -2142,7 +2142,8 @@ class Game:
             arguments_for.sort(key=lambda e: e["round"])
             people.append(dict(pid=pid, name=self.name(pid), count=len(incoming), incoming=incoming,
                 arguments_for=arguments_for[-5:], arguments_against=arguments_against[-5:],
-                outgoing=self.name(target) if target is not None else None, outgoing_round=current.get("round"),
+                outgoing=self.name(target) if target is not None else None, outgoing_pid=target,
+                outgoing_reason=(current.get("reason") or "") if target is not None else "", outgoing_round=current.get("round"),
                 rounds=rounds, opinions=[dict(round=n["round"], **self.notes_view([n], n["round"])[0]) for n in own]))
         owner = self.notebook_owner()
         me = next((p for p in people if p["pid"] == owner), None)
@@ -2686,12 +2687,15 @@ class Game:
         participants = [pid for pid in self.d["turn_order"] if pid not in self.d["excluded"]]
         spoken = list(dict.fromkeys(n["pid"] for n in self.d["notes"] if n["round"] == self.d["round"] and n["pid"] in participants))
         remaining = self.d.get("speakers", []) if phase in ("note", "statement") else []
+        current = self.actor if phase == "note" else self.d.get("speaker") if phase == "statement" else None
+        next_speaker = next((pid for pid in remaining if pid != current and pid not in spoken), None)
         result = dict(stage=stage, opened=len(self.letter_cards(letter)) if letter else 0,
                       archived=letter["missing"] if letter else 0,
                       received=(len(letter["echo"])+len(letter["silence"])+letter["missing"]) if letter else None,
                       spoken=len(spoken) if phase in ("note","statement","discussion") else 0,
                       speakers=len(participants), discussion_order=spoken + [pid for pid in remaining if pid not in spoken],
-                      current_speaker=self.actor if phase == "note" else self.d.get("speaker") if phase == "statement" else None,
+                      current_speaker=current, next_speaker=next_speaker,
+                       spoken_ids=spoken if phase in ("note", "statement", "discussion") else [],
                       turn_order=participants)
         if phase == "discussion":
             latest = {}
