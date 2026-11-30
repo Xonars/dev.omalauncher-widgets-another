@@ -1198,7 +1198,7 @@ class GhostLettersRules(unittest.TestCase):
             source = path.read_text()
             letters = source.split("component LettersPanel(letters)", 1)[1].split("component LivingBoard", 1)[0]
             self.assertIn("let featured = livingMobile && letterStage", letters)
-            self.assertIn("hero ? min(102, max(54, layoutHeight * 0.13)) : 30", letters)
+            self.assertIn("hero ? min(102, max(54, layoutHeight * 0.13)) : 34", letters)
             self.assertIn("previewCard = clue", letters)
             speech = source.split("component LiveStatement(", 1)[1].split("component BallotTabs", 1)[0]
             self.assertIn("opinion.claim", speech)
@@ -1209,6 +1209,21 @@ class GhostLettersRules(unittest.TestCase):
             self.assertIn("if expanded { Opinion", speech)
             self.assertIn("|| ballot) && get(choices, category.key, null)", source)
             self.assertNotIn("game.actor", speech)
+
+    def test_living_canvas_has_safe_native_action_targets(self):
+        for path in (ROOT / "local/phone-widgets/ghost-letters.owl",
+                     ROOT / "apps/xonars/ghost-letters/app.owl"):
+            source = path.read_text()
+            surface = source.split("component CardSurface(", 1)[1].split("component DetectiveHand(", 1)[0]
+            self.assertIn("Canvas {", surface)
+            self.assertNotIn("onTap:", surface)
+            self.assertIn("state canvasMode = true persist", source)
+            self.assertIn("state gameSound = false persist", source)
+            self.assertIn("dragLift < -32 && !assigned", source)
+            self.assertIn("dragCard = null; dragLift = 0", source)
+            self.assertIn('canvasMode && solo && phase == "discussion"', source)
+            self.assertIn('height: livingMobile ? 65 : 80', source)
+            self.assertIn("p.outgoing_pid != null", source)
 
     def test_store_version_matches_engine_and_local_owl(self):
         import re
@@ -1339,7 +1354,7 @@ class LivingTableUiTests(unittest.TestCase):
         # Keep one compact row on mobile, with adaptive columns on wide displays.
         self.assertIn("columns: showDesk ? min(handColumns, max(1, len(hand))) : min(5, max(1, len(hand)))", hand)
         self.assertNotIn("layoutHeight >= 740", hand)
-        self.assertIn("let cardH = showDesk ? 126 : (tightTable ? 76 : 96)", hand)
+        self.assertIn("let cardH = showDesk ? 126 : (tightTable ? 76 : 90)", hand)
         self.assertIn("height: cardH + 8", hand)
         # Mobile owns the dock; wide layouts use the existing outer TurnAction.
         self.assertIn("if editable && livingMobile { TurnAction {} }", hand)
