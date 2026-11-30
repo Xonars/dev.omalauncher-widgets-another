@@ -1138,11 +1138,18 @@ class GhostLettersRules(unittest.TestCase):
         for path in (ROOT / "local/phone-widgets/ghost-letters.owl",
                      ROOT / "apps/xonars/ghost-letters/app.owl"):
             source = path.read_text()
-            for marker in ("Выбери карту для письма", "Сброс · необяз.",
-                           "Сначала выбери письмо", "Отправить: ${mailCard.label}",
-                           "Что хочешь проверить? · необязательно",
-                           "ТВОЙ ХОД · ПИСЬМО", "compactLiveCard"):
+            for marker in ('"Твоя рука"', '"Сброс"', '"Выбери письмо"',
+                           '"Отправить"', 'intentCard != null',
+                           '"Твой ход"', "compactLiveCard",
+                           'choices = remove(choices, slotKey)',
+                           'Управление картами'):
                 self.assertIn(marker, source)
+            for obsolete in ("Что хочешь проверить? · необязательно",
+                             "Письмо готово к отправке", "Сброс · необяз.",
+                             "Вернуть ×", "Нажми или сдвинь вверх",
+                             "Не заявляет подозрение", "Сопоставь письмо с уликами",
+                             "ТВОЙ ХОД · ПИСЬМО"):
+                self.assertNotIn(obsolete, source)
             self.assertIn('if !livingMobile && phase != "mail" {', source)
             self.assertIn('choices = set(choices, handAction, option.value)', source)
             self.assertIn('if phase == "mail" && len(game.detective_hand ?? []) > 0', source)
@@ -1364,7 +1371,7 @@ class LivingTableUiTests(unittest.TestCase):
             self.assertIn(marker, panel)
         self.assertIn('if livingMobile { PhasePanel {} }', source)
         self.assertNotIn("ТВОЙ ХОД · Отправка письма", source)
-        self.assertIn("choices = remove(choices, slot.key)", hand)
+        self.assertIn("choices = remove(choices, slotKey)", hand)
 
   def test_living_table_ui_contract(self):
     for path in (ROOT / "local/phone-widgets/ghost-letters.owl", ROOT / "apps/xonars/ghost-letters/app.owl"):
