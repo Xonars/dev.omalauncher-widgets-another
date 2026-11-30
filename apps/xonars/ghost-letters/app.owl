@@ -47,7 +47,7 @@ def install(url, digest, entry):
                 os.replace(temporary, target)
         marker.write_text(digest)
 
-install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/e7c4d956a2b3d28051483aca9f0fea5ce4cc5114e62948406d5b2877f67ada40.zip', 'e7c4d956a2b3d28051483aca9f0fea5ce4cc5114e62948406d5b2877f67ada40', 'xonars-ghost-letters')
+install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/84ba2e637905fb9b2a1604c0f7768bfdc1e92c74fd016e4c60e6ed9cc3cf49a5.zip', '84ba2e637905fb9b2a1604c0f7768bfdc1e92c74fd016e4c60e6ed9cc3cf49a5', 'xonars-ghost-letters')
 """
   let storeInstall = "python -c ${sh(storeBootstrap)}"
 
