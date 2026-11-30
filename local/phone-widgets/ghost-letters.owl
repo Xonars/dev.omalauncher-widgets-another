@@ -1,5 +1,5 @@
 app "Письма призрака" {
-  meta { owl: 18; description: "Карточное расследование с тайной перепиской"; version: "4.2.0"; category: "games" }
+  meta { owl: 21; description: "Карточное расследование с тайной перепиской"; version: "4.2.0"; category: "games" }
   title: "Письма призрака"
   icon: appIcon
   requires { pacman: ["python"] }
