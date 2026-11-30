@@ -585,11 +585,16 @@ class GhostLettersRules(unittest.TestCase):
         data = g.investigation_view()
         self.assertEqual(data["me"]["count"], 1)
         self.assertEqual(data["me"]["incoming"][0]["pid"], other)
+        outgoing = next(p for p in data["people"] if p["pid"] == other)
+        self.assertEqual(outgoing["outgoing_pid"], owner)
+        self.assertEqual(outgoing["outgoing_reason"], "Публичное основание")
         self.assertEqual(g.public_suspicions()[owner], 1)
         row = next(p for p in data["people"] if p["pid"] == source)
         self.assertEqual(row["rounds"][0]["suspect"], g.name(owner))
         self.assertTrue(row["rounds"][1]["spoken"])
         self.assertIsNone(row["rounds"][1]["suspect"])
+        self.assertIsNone(row["outgoing_pid"])
+        self.assertEqual(row["outgoing_reason"], "")
         self.assertNotIn("private text", json.dumps(data))
         self.assertNotIn("truth", data)
         self.assertNotIn("role", row)
@@ -989,12 +994,15 @@ class GhostLettersRules(unittest.TestCase):
                     self.assertEqual(g.flow_view()["current_speaker"], pid)
                     self.assertEqual(g.flow_view()["discussion_order"], order)
                     self.assertEqual(g.flow_view()["spoken"], position)
+                    self.assertEqual(g.flow_view()["spoken_ids"], order[:position])
+                    self.assertEqual(g.flow_view()["next_speaker"], order[position] if position < len(order) else None)
                     accused = g.d["notes"][-1]["suspect"]
                     if number == 1 and accused is not None:
                         self.assertIn(accused, order[:position-1])
                     g.advance()
                 self.assertEqual(g.phase, "discussion")
                 self.assertEqual(g.flow_view()["spoken"], 6)
+                self.assertIsNone(g.flow_view()["next_speaker"])
 
     def test_v6_order_is_seeded_and_persistent(self):
         orders = set()
@@ -1168,6 +1176,21 @@ class GhostLettersRules(unittest.TestCase):
             self.assertIn("handPulseCard = option.value; handPulse = 0.24", hand)
             self.assertIn("if queued == token && phase == \"mail\" && solo { mailPulse = 0.7 }", source)
             self.assertIn("fps: handPulse > 0 || mailPulse > 0 || revealPulse > 0 ? 30 : 1", source)
+
+    def test_living_discussion_and_full_width_vote_review(self):
+        for path in (ROOT / "local/phone-widgets/ghost-letters.owl",
+                     ROOT / "apps/xonars/ghost-letters/app.owl"):
+            source = path.read_text()
+            review = source.split("if ballotConfirm && !missing {", 1)[1].split("BallotTabs {", 1)[0]
+            self.assertIn('Text { fill: width; text: "Проверь свой голос"', review)
+            self.assertIn("for section in ballotSections", review)
+            self.assertNotIn("weight:", review)
+            self.assertIn('onTap: ballotConfirm = false', review)
+            self.assertIn("game.flow.spoken_ids", source)
+            self.assertIn("game.flow.next_speaker", source)
+            self.assertIn("investigationPerson = person.outgoing_pid", source)
+            self.assertIn("selected.outgoing_reason", source)
+            self.assertIn("previewCard = opinion.claim", source)
 
     def test_store_version_matches_engine_and_local_owl(self):
         import re
