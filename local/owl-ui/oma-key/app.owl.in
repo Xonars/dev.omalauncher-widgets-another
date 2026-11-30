@@ -1,0 +1,114 @@
+app "OMA · Key" {
+  meta { owl: 18; version: "0.1.0"; description: "Local APK signing with persistent per-app keys"; license: "MIT"; category: "dev" }
+  title: "OMA · Key"
+  icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#241D2B"/><circle cx="32" cy="32" r="23" fill="#2C383E"/><path d="M32 10 51 18 48 39Q43 48 32 54 21 48 16 39L13 18Z" fill="#40595A" stroke="#D6B28B" stroke-width="1.5"/><circle cx="26" cy="27" r="7" fill="none" stroke="#F5D2A0" stroke-width="5"/><path d="m31 32 13 13m-4-4 4-4m-8 0 4-4" fill="none" stroke="#F5D2A0" stroke-width="4" stroke-linecap="round"/><circle cx="47" cy="16" r="2" fill="#D6B28B"/></svg>"""
+  requires { pacman: ["python", "jdk25-openjdk"] }
+  // @tokens
+  // @components
+  // @helper
+  state page = "APK"
+  state directory = "~/APK" persist
+  state selected = ""
+  state confirm = false
+  state installOut = ""
+  source listing = cmd("python -c ${sh(keyHelper)} list ${sh(directory)}") every 15s json timeout 15s
+  source details = cmd("python -c ${sh(keyHelper)} inspect ${sh(selected)}") every 30s json timeout 60s
+  source result = cmd("python -c ${sh(keyHelper)} status") every 2s json
+  source keys = cmd("python -c ${sh(keyHelper)} keys") every 15s json
+  source doctor = cmd("python -c ${sh(keyHelper)} doctor") every 30s json
+  let checked = details.ok == true && selected != ""
+  let busy = result.busy == true
+  let ready = result.ok == true && result.output != null
+  back: page != "APK" || confirm
+  onBack: { page = "APK"; confirm = false }
+  component KeyLink(label) {
+    Row { fill: width; height: 48; align: center; gap: 8
+      Text { text: label; font: sans; color: accent; weight: 1; fontSize: 14 }
+      Text { text: "›"; font: sans; color: muted; fontSize: 18 }
+    }
+  }
+  Column { fill: true; padding: 10; gap: 8
+    Column { weight: 1; fill: width; scroll: true; gap: 8
+      if page == "APK" {
+        OwlHeading { context: "OMA / APK"; label: "Подпись приложений" }
+        Text { text: "Выберите APK из CI. Для каждого приложения используется один постоянный локальный ключ."; font: sans; fontSize: 14 }
+        if doctor.ok != true { OwlFeedback { label: doctor.error ?? "Проверка Android SDK…"; tint: yellow } }
+        if busy { OwlFeedback { label: "Подпись в терминале…"; tint: accent } }
+        Text { text: "Каталог APK"; style: small; color: muted }
+        Input { text: directory; placeholder: "~/APK или /sdcard/Download"; onChange: directory = value; onSubmit: { directory = trim(value); refresh() } }
+        Row { fill: width; gap: 6
+          Box { weight: 1; onTap: { directory = "~/APK"; selected = ""; confirm = false; refresh() }; OwlAction { label: "APK"; role: "secondary" } }
+          Box { weight: 1; onTap: { directory = "/sdcard/Download"; selected = ""; confirm = false; refresh() }; OwlAction { label: "Download"; role: "secondary" } }
+        }
+        if listing.error != null { Text { text: listing.error; font: sans; color: muted } }
+        for item in listing.files ?? [] {
+          Column { fill: width; padding: 6; gap: 3; background: selected == item.path ? surface : background; onTap: { selected = item.path; confirm = false; refresh() }
+            Text { text: item.name; font: sans; color: selected == item.path ? accent : foreground }
+            Text { text: str(item.size) + " МиБ"; style: small; color: muted }
+            OwlRule {}
+          }
+        }
+        Text { text: "Или укажите полный путь к APK"; style: small; color: muted }
+        Input { text: selected; placeholder: "/root/APK/browser-debug.apk"; onChange: { selected = value; confirm = false }; onSubmit: { selected = trim(value); refresh() } }
+        Box { onTap: { confirm = false; refresh() }; OwlAction { label: "Проверить APK"; role: "secondary" } }
+        if selected != "" && details.error != null { Text { text: details.error; color: red; font: sans } }
+        if checked {
+          OwlHeading { context: "ВЫБРАННЫЙ APK"; label: details.package }
+          OwlDetail { label: "Версия"; valueText: details.version + " / " + str(details.code) }
+          Text { text: details.path; style: small; color: muted }
+          Text { text: "Исходная подпись SHA-256"; style: small; color: muted }
+          Text { text: details.signer; font: mono; fontSize: 11 }
+          OwlFeedback { label: details.key_exists == true ? "Постоянный ключ найден" : "Будет создан новый ключ"; tint: details.key_exists == true ? green : yellow }
+          if details.expected != "" { Text { text: "Наш сертификат: " + details.expected; style: small; color: muted } }
+          if !busy && doctor.ok == true {
+            if !confirm { Box { onTap: confirm = true; OwlAction { label: "Подписать APK"; role: "primary" } } }
+            else {
+              Text { text: "Подтвердите пакет и путь. Пароль вводится только в терминале. Исходный APK останется без изменений."; font: sans }
+              Row { fill: width; gap: 6
+                Box { weight: 1; onTap: confirm = false; OwlAction { label: "Отмена"; role: "secondary" } }
+                Box { weight: 1; onTap: { confirm = false; terminal("python -c ${sh(keyHelper)} sign ${sh(details.path)} ${sh(details.sha)}", "OMA Key · подпись") }; OwlAction { label: "Подтвердить"; role: "primary" } }
+              }
+            }
+          }
+        }
+        if ready { Box { onTap: page = "Результат"; OwlAction { label: "Последний подписанный APK"; role: "secondary" } } }
+        if result.ok == false && !busy && result.message != null { Text { text: result.message; font: sans; color: red } }
+      }
+      if page == "Ключи" {
+        OwlHeading { context: "OMA / IDENTITY"; label: "Локальные ключи" }
+        Text { text: "Один ключ на package ID. Ключ лаунчера не используется. Хранилище не является Android Keystore: другие доверенные Linux-программы того же пользователя имеют доступ к файлам."; font: sans; fontSize: 13; color: muted }
+        for item in keys.keys ?? [] {
+          Column { fill: width; gap: 4; padding: 6; background: surface
+            Text { text: item.package; font: sans; bold: true }
+            Text { text: item.exists == true ? "Ключ на устройстве" : "Требуется восстановление"; color: item.exists == true ? green : red; font: sans }
+            Text { text: item.certificate; font: mono; fontSize: 11 }
+          }
+        }
+        Text { text: "Резервная копия: сохраните зашифрованные .p12 и identity.json из ~/.local/share/oma-key/keys/ в защищённом месте. Не публикуйте их и не теряйте пароль."; font: sans; fontSize: 13 }
+        Box { onTap: copy("~/.local/share/oma-key/keys/"); KeyLink { label: "Копировать путь к ключам" } }
+      }
+      if page == "Результат" {
+        OwlHeading { context: "OMA / VERIFY"; label: "Результат подписи" }
+        if ready {
+          OwlFeedback { label: "Подпись APK проверена"; tint: green }
+          OwlDetail { label: "Пакет"; valueText: result.package }
+          OwlDetail { label: "Версия"; valueText: result.version + " / " + str(result.code) }
+          Text { text: result.output; font: mono; fontSize: 12 }
+          Text { text: "Сертификат"; style: small; color: muted }
+          Text { text: result.signer; font: mono; fontSize: 11 }
+          Text { text: "SHA-256 APK"; style: small; color: muted }
+          Text { text: result.sha; font: mono; fontSize: 11 }
+          Box { onTap: copy(result.output); OwlAction { label: "Копировать путь APK"; role: "secondary" } }
+          if !busy { Box { onTap: installOut = run("python -c ${sh(keyHelper)} install ${sh(result.operation)}"); OwlAction { label: "Установить через Android"; role: "primary" } } }
+          if installOut != "" { Text { text: installOut; font: sans } }
+          Text { text: "Первое обновление APK с прежней случайной подписью может потребовать удаления старой версии. После перехода на постоянный ключ удалять приложение для обычных обновлений не нужно."; font: sans; fontSize: 13; color: muted }
+        } else { Text { text: result.message ?? "Нет подписанного APK."; font: sans; color: muted } }
+      }
+      Spacer { height: 12 }
+    }
+    OwlRule {}
+    Grid { columns: 3; gap: 3
+      for name in ["APK", "Ключи", "Результат"] { Box { onTap: { page = name; confirm = false }; OwlChoice { label: name; active: page == name } } }
+    }
+  }
+}

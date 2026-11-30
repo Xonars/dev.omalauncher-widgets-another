@@ -1,0 +1,315 @@
+"""OMA Key: local, interactive per-package APK signing. No network or password storage."""
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import uuid
+
+HOME = Path.home()
+ROOT = HOME / ".local/share/oma-key"
+KEYS = ROOT / "keys"
+OUTPUT = HOME / "APK/OMA-Key"
+STATE = ROOT / "status.json"
+LOCK = ROOT / "operation.lock"
+MAX_APK = 512 * 1024 * 1024
+PACKAGE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+")
+RESERVED = {"dev.omalauncher", "dev.omalauncher.another"}
+DIGEST = re.compile(r"[0-9a-f]{64}")
+os.umask(0o077)
+
+def private_dir(path):
+    path.mkdir(parents=True, mode=0o700, exist_ok=True)
+    if path.is_symlink() or not path.is_dir() or path.stat().st_uid != os.getuid():
+        raise ValueError("Недопустимый каталог ключей.")
+    path.chmod(0o700)
+    return path
+
+def prepare():
+    private_dir(ROOT)
+    private_dir(KEYS)
+
+def read_json(path, default):
+    try:
+        if path.is_symlink() or path.stat().st_size > 65536:
+            return default
+        value = json.loads(path.read_text())
+        return value if isinstance(value, dict) else default
+    except (OSError, ValueError):
+        return default
+
+def atomic_json(path, value):
+    with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as handle:
+        name = Path(handle.name)
+        try:
+            json.dump(value, handle, ensure_ascii=False)
+        except Exception:
+            name.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(name, path)
+    finally:
+        name.unlink(missing_ok=True)
+
+def save(**fields):
+    atomic_json(STATE, fields)
+
+def file_digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+def source_apk(raw):
+    path = Path(raw).expanduser().resolve(strict=True)
+    info = path.stat()
+    if not stat.S_ISREG(info.st_mode) or path.suffix.lower() != ".apk" or not 0 < info.st_size <= MAX_APK:
+        raise ValueError("Выберите обычный APK размером до 512 МиБ.")
+    return path
+
+def tools():
+    roots = [os.environ.get("ANDROID_HOME"), os.environ.get("ANDROID_SDK_ROOT"), str(HOME/"android-sdk")]
+    for root in dict.fromkeys(x for x in roots if x):
+        dirs = (Path(root)/"build-tools").glob("*")
+        valid = [p for p in dirs if re.fullmatch(r"\d+(?:\.\d+)+",p.name)]
+        for p in sorted(valid,key=lambda d: tuple(map(int,d.name.split("."))),reverse=True):
+            if (p/"apksigner").is_file() and (p/"aapt2").is_file():
+                return p
+    raise ValueError("Android SDK Build Tools не найдены. Установите SDK через APK Maker/OMA Studio.")
+
+def capture(args):
+    result = subprocess.run(list(map(str,args)), stdin=subprocess.DEVNULL, capture_output=True,
+                            text=True, timeout=120)
+    if result.returncode:
+        raise ValueError("Не выполнена проверка " + Path(str(args[0])).name + ".")
+    return result.stdout
+
+def certificate(text):
+    # Exclude source stamps. All reported APK signing schemes must agree on one signer.
+    values = set()
+    for line in text.splitlines():
+        if line.startswith("Source Stamp") or " certificate SHA-256 digest:" not in line:
+            continue
+        if not re.match(r"^(?:Signer(?: #\d+| \()|V[1-4](?:\.\d+)? Signer)",line):
+            raise ValueError("Неизвестный формат сертификата.")
+        match = re.search(r" certificate SHA-256 digest: ([0-9a-fA-F]{64})$",line)
+        if not match:
+            raise ValueError("Некорректный отпечаток сертификата.")
+        values.add(match[1].lower())
+    if len(values) != 1:
+        raise ValueError("Требуется APK с одним проверенным подписантом.")
+    return next(iter(values))
+
+def inspect_apk(path, sdk):
+    info = capture([sdk/"aapt2","dump","badging",path])
+    line = re.search(r"^package: name='([^']+)' versionCode='([0-9]+)' versionName='([^']*)'",info,re.M)
+    if not line or not PACKAGE.fullmatch(line[1]) or len(line[1]) > 200:
+        raise ValueError("Не удалось определить package ID и версию APK.")
+    signer = certificate(capture([sdk/"apksigner","verify","--print-certs",path]))
+    return dict(package=line[1],code=int(line[2]),version=line[3][:200],signer=signer)
+
+def identity(package):
+    if not PACKAGE.fullmatch(package) or package in RESERVED or len(package)>200:
+        raise ValueError("Для лаунчера используйте OMA Studio. Некорректный или зарезервированный package ID.")
+    directory = KEYS/package
+    if directory.is_symlink():
+        raise ValueError("Недопустимый каталог ключа.")
+    key = directory/"signing.p12"
+    pin = directory/"identity.json"
+    if key.is_symlink() or pin.is_symlink():
+        raise ValueError("Недопустимая ссылка на ключ.")
+    if pin.exists():
+        data = read_json(pin,{})
+        expected = data.get("certificate","")
+        if data.get("package") != package or not DIGEST.fullmatch(expected) or not key.is_file():
+            raise ValueError("Ключ или его отпечаток потерян. Восстановите резервную копию; новый ключ не создаётся.")
+    else:
+        expected = ""
+    if key.exists() and not key.is_file():
+        raise ValueError("Недопустимый файл ключа.")
+    return directory,key,pin,expected
+
+def interactive(args):
+    # Inherit the terminal only. Do not pass passwords in argv, env, JSON or logs.
+    if not sys.stdin.isatty():
+        raise ValueError("Для ввода пароля нужен интерактивный терминал.")
+    result = subprocess.run(list(map(str,args)),timeout=600)
+    if result.returncode:
+        raise ValueError("Операция отменена или пароль неверен.")
+
+def keytool():
+    java = os.environ.get("JAVA_HOME")
+    candidate = Path(java)/"bin/keytool" if java else None
+    if candidate and candidate.is_file():
+        return candidate
+    found = shutil.which("keytool")
+    if found:
+        return Path(found)
+    for candidate in (Path("/usr/lib/jvm/java-25-openjdk/bin/keytool"),Path("/usr/lib/jvm/java-17-openjdk/bin/keytool")):
+        if candidate.is_file():
+            return candidate
+    raise ValueError("Не найден keytool (JDK).")
+
+def create_key(directory,key,package):
+    private_dir(directory)
+    with tempfile.TemporaryDirectory(dir=directory) as tmp:
+        staged = Path(tmp)/"new.p12"
+        print("Создаётся постоянный ключ " + package + ". Запомните пароль и сохраните резервную копию.",flush=True)
+        interactive([keytool(),"-genkeypair","-keystore",staged,"-storetype","PKCS12",
+                     "-alias","oma","-keyalg","RSA","-keysize","3072","-validity","10000",
+                     "-dname","CN="+package+", O=OMA Key"])
+        staged.chmod(0o600)
+        # Exclusive publication: never replace an existing key.
+        os.link(staged,key)
+
+def verify_same(before,after,expected):
+    if any(before[k] != after[k] for k in ("package","code","version")):
+        raise ValueError("Package ID или версия изменились при подписи.")
+    if expected and after["signer"] != expected:
+        raise ValueError("Сертификат не соответствует сохранённому ключу. APK не опубликован.")
+
+def sign(raw,sha):
+    if not DIGEST.fullmatch(sha):
+        raise ValueError("Сначала проверьте исходный APK.")
+    original = source_apk(raw)
+    sdk = tools()
+    outdir = private_dir(OUTPUT)
+    with tempfile.TemporaryDirectory(dir=outdir) as tmp:
+        staged = Path(tmp)/"source.apk"
+        shutil.copyfile(original,staged)
+        if file_digest(staged) != sha:
+            raise ValueError("Исходный APK изменился. Повторите проверку.")
+        before = inspect_apk(staged,sdk)
+        package = before["package"]
+        directory,key,pin,expected = identity(package)
+        if not key.exists():
+            create_key(directory,key,package)
+        else:
+            print("Используется постоянный ключ " + package + ".",flush=True)
+        private_dir(directory)
+        key.chmod(0o600)
+        signed = Path(tmp)/"signed.apk"
+        interactive([sdk/"apksigner","sign","--ks",key,"--ks-type","PKCS12",
+                     "--ks-key-alias","oma","--out",signed,staged])
+        after = inspect_apk(signed,sdk)
+        verify_same(before,after,expected)
+        if not expected:
+            atomic_json(pin,dict(package=package,certificate=after["signer"]))
+        final = outdir/(package+"-"+str(before["code"])+"-"+uuid.uuid4().hex[:8]+".apk")
+        os.link(signed,final)
+        sha_out = file_digest(final)
+        return dict(ok=True,busy=False,message="APK подписан и проверен.",source=str(original),source_sha=sha,
+                    output=str(final),sha=sha_out,package=package,code=before["code"],version=before["version"],
+                    signer=after["signer"],key=str(key),operation=uuid.uuid4().hex)
+
+def install(operation):
+    current = read_json(STATE,{})
+    if not current.get("ok") or current.get("operation") != operation:
+        raise ValueError("Результат подписи изменился.")
+    path = source_apk(current["output"])
+    if path.parent != OUTPUT.resolve() or file_digest(path) != current["sha"]:
+        raise ValueError("Подписанный APK изменился.")
+    data = inspect_apk(path,tools())
+    _,_,_,expected = identity(data["package"])
+    verify_same(current,data,expected)
+    if not expected:
+        raise ValueError("Нет закреплённого сертификата.")
+    result = subprocess.run(["omalauncher-install",str(path),"OMA Key"],timeout=120,capture_output=True,text=True)
+    if result.returncode:
+        raise ValueError("Не удалось передать APK системному установщику.")
+    return "APK передан установщику. Подтвердите установку в Android."
+
+def list_apks(raw):
+    try:
+        root = Path(raw).expanduser().resolve(strict=True)
+        if not root.is_dir():
+            raise ValueError("Не каталог.")
+        rows = []
+        for p in root.iterdir():
+            try:
+                if p.suffix.lower()==".apk" and p.is_file():
+                    info=p.stat()
+                    if 0 < info.st_size <= MAX_APK:
+                        rows.append(dict(path=str(p.resolve()),name=p.name,size=round(info.st_size/1048576,1),time=info.st_mtime))
+            except OSError:
+                continue
+        rows.sort(key=lambda x:x["time"],reverse=True)
+        return dict(files=rows[:60],directory=str(root))
+    except (OSError,ValueError):
+        return dict(files=[],error="Каталог недоступен. Укажите путь к распакованному APK.")
+
+def inspect(raw):
+    if not raw:
+        return {}
+    path = source_apk(raw)
+    data = inspect_apk(path,tools())
+    _,key,_,expected = identity(data["package"])
+    return dict(data,ok=True,path=str(path),sha=file_digest(path),key_exists=key.is_file(),expected=expected,
+                size=round(path.stat().st_size/1048576,1))
+
+def status():
+    with LOCK.open("a") as lock:
+        try:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:
+            return read_json(STATE,{"busy":True})
+        data=read_json(STATE,{})
+        if data.get("busy"):
+            data=dict(busy=False,ok=False,message="Подпись прервана. Ключ не удалён.")
+            atomic_json(STATE,data)
+        return data
+
+def keys_status():
+    rows=[]
+    for path in KEYS.iterdir():
+        if path.is_symlink() or not path.is_dir() or not PACKAGE.fullmatch(path.name):
+            continue
+        try:
+            _,key,_,expected=identity(path.name)
+            rows.append(dict(package=path.name,certificate=expected,exists=key.is_file()))
+        except ValueError:
+            rows.append(dict(package=path.name,certificate="",exists=False))
+    return dict(keys=sorted(rows,key=lambda x:x["package"]))
+
+def main():
+    action = sys.argv[1]
+    prepare()
+    try:
+        if action in ("list","inspect","status","keys","doctor"):
+            if action=="list": data=list_apks(sys.argv[2])
+            elif action=="inspect": data=inspect(sys.argv[2])
+            elif action=="status": data=status()
+            elif action=="keys": data=keys_status()
+            else: data=dict(ok=True,sdk=str(tools()),keytool=str(keytool()))
+            print(json.dumps(data,ensure_ascii=False))
+            return
+        with LOCK.open("a") as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            if action=="sign":
+                save(busy=True,ok=False,message="Подпись в терминале…")
+                try:
+                    data=sign(sys.argv[2],sys.argv[3])
+                    atomic_json(STATE,data)
+                    print(data["message"])
+                    print(data["output"])
+                except (Exception,KeyboardInterrupt) as exc:
+                    save(ok=False,busy=False,message="Подпись не завершена: "+str(exc))
+                    print("Подпись не завершена. Проверьте APK, пароль и SDK.")
+                    sys.exit(1)
+            elif action=="install":
+                print(install(sys.argv[2]))
+            else:
+                raise ValueError("Неизвестная операция.")
+    except (Exception,KeyboardInterrupt) as exc:
+        if action in ("list","inspect","status","keys","doctor"):
+            print(json.dumps(dict(ok=False,error=str(exc)),ensure_ascii=False))
+        else:
+            print("Операция не выполнена: "+str(exc))
+            sys.exit(1)
+
+if __name__ == "__main__":
+    main()

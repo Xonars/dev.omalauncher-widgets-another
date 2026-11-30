@@ -1,0 +1,50 @@
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+ROOT=Path(__file__).resolve().parents[2]
+def module(name,path):
+    spec=importlib.util.spec_from_file_location(name,path)
+    value=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(value)
+    return value
+key=module("oma_key",ROOT/"local/owl-ui/oma-key/backend.py")
+pack=module("oma_key_pack",ROOT/"tools/repack-oma-key.py")
+class KeyTest(unittest.TestCase):
+    def test_package(self):
+        for path in pack.TARGETS:
+            self.assertEqual(path.read_text(),pack.render())
+    def test_signer(self):
+        a="a"*64
+        b="b"*64
+        self.assertEqual(key.certificate("Signer #1 certificate SHA-256 digest: "+a+"\nSource Stamp Signer certificate SHA-256 digest: "+b),a)
+        self.assertEqual(key.certificate("V3.0 Signer: certificate SHA-256 digest: "+a),a)
+        with self.assertRaises(ValueError):
+            key.certificate("Signer #1 certificate SHA-256 digest: "+a+"\nSigner #2 certificate SHA-256 digest: "+b)
+    def test_package_guard_and_lost_key(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(key,"KEYS",Path(tmp)):
+            for name in ("../escape","dev.omalauncher.another","dev.omalauncher"):
+                with self.assertRaises(ValueError):
+                    key.identity(name)
+            folder,path,pin,_=key.identity("dev.oma.browser")
+            folder.mkdir()
+            key.atomic_json(pin,dict(package="dev.oma.browser",certificate="a"*64))
+            with self.assertRaises(ValueError):
+                key.identity("dev.oma.browser")
+            path.write_bytes(b"fixture")
+            self.assertEqual(key.identity("dev.oma.browser")[-1],"a"*64)
+    def test_identity_validation(self):
+        before=dict(package="dev.oma.browser",code=3,version="0.3.0",signer="b"*64)
+        after=dict(before,signer="a"*64)
+        key.verify_same(before,after,"a"*64)
+        with self.assertRaises(ValueError):
+            key.verify_same(before,after,"b"*64)
+        with self.assertRaises(ValueError):
+            key.verify_same(before,dict(after,code=4),"a"*64)
+    def test_password_not_in_argv(self):
+        source=(ROOT/"local/owl-ui/oma-key/backend.py").read_text()
+        self.assertNotIn("--ks-pass",source)
+        self.assertNotIn("--key-pass",source)
+        self.assertNotIn("-storepass",source)
+        self.assertNotIn("shell=True",source)
