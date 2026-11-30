@@ -16,7 +16,7 @@ DEPENDENCIES={
  'market-app-simonschubert-linux-commands.owl':['linux-commands','linux-commands-data'],
  '84-oma-another-features-app.owl':['oma-another-features'],
  '85-oma-another-features.owl':['oma-another-features'],
- 'browser.owl':['browser'], 'ghost-letters.owl':['ghost-letters'],
+ 'ghost-letters.owl':['ghost-letters'],
  'lofi-radio.owl':['lofi-radio'], 'lofi-radio-widget.owl':['lofi-radio'],
 }
 SLUGS={'70-apk-share.owl':'apk-share','76-oma-update-app.owl':'oma-update','81-developer-guide.owl':'developer-guide','82-key-bindings.owl':'key-bindings','83-themes.owl':'themes','55-system-panel.owl':'system-panel','65-cava-terminal.owl':'cava-terminal','noboru.owl':'noboru','quiet-reader.owl':'quiet-reader','pinterest-wallswap.owl':'pinterest-wallswap','cassette.owl':'cassette','chess-app.owl':'chess-app','apk-maker-app.owl':'apk-maker-app'}

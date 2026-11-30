@@ -1,164 +1,77 @@
 app "Browser" {
-  // Fixed SHA-256 resource package; installed only inside this entry's private directory.
-  let storeBootstrap = """
-# Template embedded in store OWL. Packages are fixed and SHA-256 verified.
-import fcntl
-import hashlib
-import io
-import os
-from pathlib import Path, PurePosixPath
-import tempfile
-import urllib.request
-import zipfile
-
-
-def install(url, digest, entry):
-    if not entry or any(c not in "abcdefghijklmnopqrstuvwxyz0123456789-" for c in entry):
-        raise ValueError("Invalid store entry")
-    root = Path.home() / '.local/share/omalauncher-store' / entry
-    if any(p.is_symlink() for p in [root, *root.parents]):
-        raise ValueError('Symlink in resource destination')
-    root.mkdir(parents=True, exist_ok=True)
-    with (root / '.install.lock').open('w') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        marker = root / '.installed'
-        if marker.exists() and marker.read_text() == digest:
-            return
-        with urllib.request.urlopen(url, timeout=60) as response:
-            payload = response.read(32 * 1024 * 1024 + 1)
-        if len(payload) > 32 * 1024 * 1024 or hashlib.sha256(payload).hexdigest() != digest:
-            raise ValueError('Store resource SHA-256 mismatch')
-        with zipfile.ZipFile(io.BytesIO(payload)) as archive:
-            members = archive.infolist()
-            if sum(x.file_size for x in members) > 128 * 1024 * 1024:
-                raise ValueError('Store resource package too large')
-            for info in members:
-                path = PurePosixPath(info.filename)
-                if path.is_absolute() or '..' in path.parts or not path.parts or path.parts[0] not in ('widgets', 'support'):
-                    raise ValueError('Invalid store resource path')
-                target = root.joinpath(*path.parts)
-                # No symlinks in the destination chain or package extraction.
-                if any(p.is_symlink() for p in [target, *target.parents]):
-                    raise ValueError('Symlink in resource destination')
-                target.parent.mkdir(parents=True, exist_ok=True)
-                with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as output:
-                    output.write(archive.read(info))
-                    temporary = Path(output.name)
-                os.replace(temporary, target)
-        marker.write_text(digest)
-
-install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/2fb64db8de506049363218954ee6e5f2b12b2ae3428c33e1900fb70a6d1e24f3.zip', '2fb64db8de506049363218954ee6e5f2b12b2ae3428c33e1900fb70a6d1e24f3', 'xonars-browser')
-"""
-  let storeInstall = "python -c ${sh(storeBootstrap)}"
-
-  meta { owl: 17; description: "Веб-страницы как нативный текст Owl в цветах темы · ресурсы при первом запуске"; version: "1.0.2"; category: "productivity" ; license: "MIT" }
+  meta { owl: 29; description: "Веб-браузер на Android WebView с поиском, навигацией и закладками"; version: "2.0.1"; category: "productivity"; license: "MIT" }
   title: ""
   icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#241D2B"/><circle cx="32" cy="32" r="23" fill="#2D3C43"/><circle cx="32" cy="32" r="20" fill="#A6B9AE"/><path d="M14 25q7-10 17-13l-3 11 7 5-3 8-8 2-4 10Q13 41 12 32zM40 15l-4 10 9 5 6-2q-2-8-11-13zM39 37l10-4 2 7q-4 10-14 12z" fill="#E5C18F"/><circle cx="43" cy="45" r="9" fill="#59434A"/><path d="m38 50 3-9 8-3-3 8z" fill="#F3D5A2"/></svg>"""
-  requires { pacman: ["python", "python-beautifulsoup4"] }
-  state address = "browser:home"
-  state draft = ""
-  state trail = []
-  state showLinks = false
-  state revision = 0
-  state fontSize = 18 persist
-  source page = cmd("python -c ${sh(storeBootstrap)} && python /root/.local/share/omalauncher-store/xonars-browser/widgets/browser/fetch.py ${sh(address)} ${int(revision)}") every 24h json timeout 25s
-  let loading = page == null || page.request != address || page.revision != str(revision)
-  back: showLinks || len(trail) > 0
-  onBack: {
-    if showLinks { showLinks = false } else {
-      address = last(trail)
-      trail = take(trail, len(trail) - 1)
-      draft = address == "browser:home" ? "" : address
-    }
-  }
+  state draft = "https://duckduckgo.com/"
+  state current = "https://duckduckgo.com/"
+  state pageTitle = "Browser"
+  state progress = 0
+  state saved = [] persist
+  state showSaved = false
+  back: showSaved
+  onBack: showSaved = false
   Column {
     fill: true
     gap: 0
     background: background
     Column {
-      padding: [16, 12]
-      gap: 10
       background: surface
+      padding: [12, 8]
+      gap: 6
       Row {
-        Text { text: "◉"; color: accent; fontSize: 26 }
-        Text { text: "Browser"; color: foreground; fontSize: 22; bold: true; weight: 1 }
-        Text { text: "OWL / READER"; color: accent; fontSize: 10; letterSpacing: 1 }
+        gap: 6
+        Input {
+          weight: 1
+          text: draft
+          placeholder: "HTTPS или поиск"
+          underline: false
+          background: background
+          radius: 8 * corners
+          padding: [10, 8]
+          onChange: draft = value
+          onSubmit: { showSaved = false; webOpen(value) }
+        }
+        Button { text: "→"; onTap: { showSaved = false; webOpen(draft) } }
       }
-      Input {
-        text: draft
-        placeholder: "Адрес сайта · example.com"
-        underline: false
-        background: background
-        radius: 10 * corners
-        padding: [12, 8]
-        onChange: draft = value
-        onSubmit: {
-          if trim(value) != "" {
-            trail = take(trail + [address], 80)
-            address = trim(value)
-            revision = revision + 1
-            showLinks = false
+      Row {
+        gap: 6
+        Button { text: "‹"; onTap: { showSaved = false; web("back") } }
+        Button { text: "›"; onTap: { showSaved = false; web("forward") } }
+        Button { text: progress > 0 && progress < 1 ? "×" : "↻"; onTap: { if progress > 0 && progress < 1 { web("stop") } else { web("reload") } } }
+        Button { text: "⌂"; onTap: { showSaved = false; webOpen("https://duckduckgo.com/") } }
+        Spacer { weight: 1 }
+        Button { text: "★"; onTap: saved = take([current] + saved.filter(x => x != current), 60) }
+        Button { text: showSaved ? "Закрыть" : "Закладки"; onTap: showSaved = !showSaved }
+      }
+      Text { text: progress > 0 && progress < 1 ? "Загрузка · " + fmtNum(progress * 100) + "%" : pageTitle; color: muted; maxLines: 1; fontSize: 11 }
+    }
+    if showSaved {
+      Column {
+        weight: 1
+        scroll: true
+        padding: 12
+        gap: 10
+        Text { text: "Закладки"; color: accent; fontSize: 22; bold: true }
+        if len(saved) == 0 { Text { text: "Нажмите ★, чтобы сохранить открытую страницу."; color: muted } }
+        for address in saved key address {
+          Row {
+            background: surface
+            padding: 10
+            gap: 8
+            Text { text: address; weight: 1; maxLines: 2; color: foreground; onTap: { webOpen(address); showSaved = false } }
+            Button { text: "×"; onTap: saved = saved.filter(x => x != address) }
           }
         }
-      }
-      Row {
-        gap: 14
-        Text { text: "⌂"; fontSize: 23; color: accent; padding: [8, 4]; onTap: { trail = take(trail + [address], 80); address = "browser:home"; draft = ""; showLinks = false } }
-        Text { text: "↻"; fontSize: 23; color: accent; padding: [8, 4]; onTap: revision = revision + 1 }
-        Text { text: showLinks ? "Текст" : "Ссылки"; color: accent; weight: 1; padding: [0, 8]; onTap: showLinks = !showLinks }
-        Text { text: "A−"; color: accent; padding: [4, 8]; onTap: fontSize = max(14, fontSize - 2) }
-        Text { text: "A+"; color: accent; padding: [4, 8]; onTap: fontSize = min(28, fontSize + 2) }
-        Text { text: "↗"; fontSize: 23; color: accent; padding: [8, 4]; visible: address != "browser:home"; onTap: url(page.url ?? (contains(address, "://") ? address : "https://" + address)) }
       }
     }
-    Box { height: 2; fill: width; background: accent }
-    if loading {
-      Column { padding: 24; gap: 16
-        Text { text: "Загружаю страницу…"; color: accent; fontSize: 20 }
-        Text { text: address; color: muted; maxLines: 3 }
-      }
-    } else if page.error != "" {
-      Column { padding: 24; gap: 16
-        Text { text: "Страница недоступна"; color: accent; fontSize: 24 }
-        Text { text: page.error; color: foreground }
-        Text { text: "Проверьте адрес или откройте сайт кнопкой ↗."; color: muted }
-      }
-    } else {
-      Column {
-        scroll: true
-        weight: 1
-        padding: [20, 16]
-        gap: 14
-        Text { text: page.title; color: accent; fontSize: 23; bold: true }
-        Text { text: address == "browser:home" ? "HTML → OWL · тема лаунчера" : page.url; color: muted; fontSize: 11; maxLines: 2 }
-        if showLinks {
-          Text { text: "Ссылки · ${len(page.links)}"; color: accent; fontSize: 16 }
-          for link in page.links key link.url {
-            Column {
-              gap: 4
-              padding: [12, 10]
-              background: surface
-              radius: 10 * corners
-              onTap: { trail = take(trail + [address], 80); address = link.url; draft = link.url; showLinks = false }
-              Text { text: link.text; color: accent; fontSize: fontSize }
-              Text { text: link.url; color: muted; fontSize: 11; maxLines: 2 }
-            }
-          }
-          if len(page.links) == 0 { Text { text: "На странице нет доступных ссылок."; color: muted } }
-        } else {
-          for block in page.blocks key "${address}:${revision}:${block.id}" {
-            Text {
-              text: block.text
-              spans: len(block.spans) > 0 ? block.spans.map(s => {text: s.text, color: s.link || startsWith(block.kind, "h") ? accent : foreground}) : [{text: block.text, color: startsWith(block.kind, "h") ? accent : foreground}]
-              color: startsWith(block.kind, "h") ? accent : foreground
-              fontSize: block.kind == "h1" ? fontSize + 10 : startsWith(block.kind, "h") ? fontSize + 4 : fontSize
-              bold: startsWith(block.kind, "h")
-              font: block.kind == "pre" ? "mono" : "sans"
-            }
-          }
-          if page.truncated { Text { text: "Показаны первые 180 блоков. Полная страница — по кнопке ↗."; color: muted; fontSize: 12 } }
-        }
-      }
+    Browser {
+      url: "https://duckduckgo.com/"
+      js: true
+      weight: 1
+      visible: !showSaved
+      onNavigate: { current = value; draft = value }
+      onTitle: pageTitle = value
+      onProgress: progress = value
     }
   }
 }
