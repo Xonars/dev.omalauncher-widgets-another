@@ -1,4 +1,4 @@
-"""OMA Key: local, interactive per-package APK signing. No network or password storage."""
+# OMA Key: local, interactive per-package APK signing. No network or password storage.
 import fcntl
 import hashlib
 import json
@@ -109,6 +109,8 @@ def inspect_apk(path, sdk):
     line = re.search(r"^package: name='([^']+)' versionCode='([0-9]+)' versionName='([^']*)'",info,re.M)
     if not line or not PACKAGE.fullmatch(line[1]) or len(line[1]) > 200:
         raise ValueError("Не удалось определить package ID и версию APK.")
+    if re.search(r"^package:.*\bsplit=",info,re.M):
+        raise ValueError("Split APK не поддерживается.")
     signer = certificate(capture([sdk/"apksigner","verify","--print-certs",path]))
     return dict(package=line[1],code=int(line[2]),version=line[3][:200],signer=signer)
 
@@ -248,7 +250,7 @@ def inspect(raw):
     path = source_apk(raw)
     data = inspect_apk(path,tools())
     _,key,_,expected = identity(data["package"])
-    return dict(data,ok=True,path=str(path),sha=file_digest(path),key_exists=key.is_file(),expected=expected,
+    return dict(data,ok=True,request=raw,path=str(path),sha=file_digest(path),key_exists=key.is_file(),expected=expected,
                 size=round(path.stat().st_size/1048576,1))
 
 def status():

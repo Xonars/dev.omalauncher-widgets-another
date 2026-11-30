@@ -16,7 +16,7 @@ app "OMA · Key" {
   source result = cmd("python -c ${sh(keyHelper)} status") every 2s json
   source keys = cmd("python -c ${sh(keyHelper)} keys") every 15s json
   source doctor = cmd("python -c ${sh(keyHelper)} doctor") every 30s json
-  let checked = details.ok == true && selected != ""
+  let checked = details.ok == true && selected != "" && details.request == selected
   let busy = result.busy == true
   let ready = result.ok == true && result.output != null
   back: page != "APK" || confirm
