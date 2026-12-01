@@ -1,5 +1,5 @@
 app "OMA · Studio" {
-  meta { owl: 18; version: "1.2.2"; description: "Development and release center for OMA Another"; license: "MIT"; category: "dev" }
+  meta { owl: 18; version: "1.3.0"; description: "Development and release center for OMA Another"; license: "MIT"; category: "dev" }
   title: "OMA · Studio"
   back: view != "Обзор"
   onBack: { view = "Обзор"; confirm = ""; showDetails = false; showSteps = false; newBuild = false }
@@ -206,7 +206,7 @@ def status():
         except BlockingIOError:
             return read_state()
         if read_state().get("busy"):
-            return save(busy=False, message="Операция прервана. Проверьте результаты.", error=True)
+            return save(busy=False, download_active=False, download_token=None, message="Операция прервана. Проверьте результаты.", error=True)
         return read_state()
 
 def digest(path):
@@ -287,22 +287,121 @@ def new_folder(candidate):
     folder.mkdir(parents=True,exist_ok=False)
     return folder
 
+MAX_APK = 512*1024*1024
+
+def extract_ci_apk(archive, raw):
+    with zipfile.ZipFile(archive) as z:
+        entries=z.infolist()
+        if len(entries)!=1 or entries[0].filename!="app-foss-debug.apk" or not 0<entries[0].file_size<=MAX_APK:
+            raise RuntimeError("В ZIP должен быть только app-foss-debug.apk.")
+        with z.open(entries[0]) as inp, raw.open("xb") as out:
+            shutil.copyfileobj(inp,out)
+
+def copy_import(source, target):
+    import stat
+    fd=os.open(source,os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    with os.fdopen(fd,"rb") as inp:
+        st=os.fstat(inp.fileno())
+        if not stat.S_ISREG(st.st_mode) or not 0<st.st_size<=MAX_APK:
+            raise RuntimeError("Нужен обычный APK или ZIP до 512 МиБ.")
+        total=0
+        with target.open("xb") as out:
+            while chunk:=inp.read(1024*1024):
+                total+=len(chunk)
+                if total>MAX_APK: raise RuntimeError("Файл слишком большой.")
+                out.write(chunk)
+        if total!=st.st_size: raise RuntimeError("Файл изменился при копировании.")
+
+def import_apk(path):
+    source=Path(path).expanduser()
+    if source.suffix.lower() not in (".apk",".zip"):
+        raise RuntimeError("Введите путь к APK или ZIP.")
+    folder=OUTPUT/("import-"+uuid.uuid4().hex)
+    folder.mkdir(parents=True,exist_ok=False)
+    raw=folder/"app-foss-debug.apk"
+    try:
+        if source.suffix.lower()==".zip":
+            archive=folder/"import.zip"
+            copy_import(source,archive)
+            extract_ci_apk(archive,raw)
+        else:
+            copy_import(source,raw)
+        badging=command([sdk_tools()/"aapt2","dump","badging",raw],timeout=60)
+        m=re.search(r"^package: name='([^']+)' versionCode='([0-9]+)' versionName='([^']+)'",badging,re.M)
+        if not m or m[1]!=APP_ID or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+",m[3]) or not 0<int(m[2])<=2147483647:
+            raise RuntimeError("Нужен полный APK OMA Another с корректной версией.")
+        candidate=dict(kind="test",source="import",version=m[3],code=int(m[2]),folder=str(folder),raw=str(raw))
+        verify_raw(raw,candidate)
+        return dict(candidate,raw_sha=digest(raw))
+    except Exception:
+        shutil.rmtree(folder,ignore_errors=True)
+        raise
+
+def cancel_download(token):
+    state=read_state()
+    if re.fullmatch(r"[0-9a-f]{32}",token) and state.get("busy") and state.get("download_active") and state.get("download_token")==token:
+        (CACHE/("cancel-"+token)).touch(mode=0o600)
+        return "ok"
+    return "Загрузка уже завершилась или изменилась."
+
+def download_archive(candidate, archive):
+    token=uuid.uuid4().hex
+    marker=CACHE/("cancel-"+token)
+    started=last_change=last_sample=time.monotonic()
+    previous=last_bytes=0
+    size=candidate["size"]
+    save(download_active=True,download_token=token,download_bytes=0,download_total=size,download_speed=0,download_eta=None,download_percent=0)
+    try:
+        with archive.open("xb") as out, (CACHE/"build.log").open("a") as log:
+            log.write("\n--- CI download artifact "+candidate["artifact"]+" ---\n");log.flush()
+            # Do not log raw stderr: signed redirect URLs may contain credentials.
+            p=subprocess.Popen(["gh","api",API+"/actions/artifacts/"+candidate["artifact"]+"/zip"],
+                stdout=out,stderr=subprocess.DEVNULL,stdin=subprocess.DEVNULL)
+            try:
+                while True:
+                    now=time.monotonic()
+                    count=archive.stat().st_size
+                    if marker.exists(): raise RuntimeError("Загрузка отменена.")
+                    if count>size: raise RuntimeError("Размер архива превышает метаданные GitHub.")
+                    if count!=last_bytes:
+                        last_change=now;last_bytes=count
+                    if now-last_change>=60: raise RuntimeError("Нет данных CI 60 с. Повторите загрузку или импортируйте ZIP.")
+                    if now-started>=900: raise RuntimeError("Превышено время загрузки CI (900 с).")
+                    code=p.poll()
+                    if now-last_sample>=1 or code is not None:
+                        speed=int((count-previous)/max(.001,now-last_sample))
+                        save(download_bytes=count,download_total=size,download_speed=speed,
+                            download_eta=int((size-count)/speed) if speed>0 else None,
+                            download_percent=min(100,int(count*100/size)))
+                        last_sample=now;previous=count
+                    if code is not None:
+                        log.write(f"gh exit {code}, bytes {count}/{size}\n");log.flush()
+                        if code: raise RuntimeError(f"GitHub CLI завершился с кодом {code}. Проверьте сеть и gh auth status.")
+                        break
+                    time.sleep(.25)
+            finally:
+                if p.poll() is None:
+                    p.terminate()
+                    try: p.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        p.kill();p.wait()
+    except Exception:
+        archive.unlink(missing_ok=True)
+        raise
+    finally:
+        marker.unlink(missing_ok=True)
+        save(download_active=False,download_token=None)
+
 def fetch_apk(candidate):
     folder=new_folder(candidate)
     raw=folder/"app-foss-debug.apk"
     archive=folder/"ci.zip"
     save(message="Получаем артефакт CI",folder=str(folder))
-    with archive.open("wb") as out:
-        p=subprocess.run(["gh","api",API+"/actions/artifacts/"+candidate["artifact"]+"/zip"],
-                         stdout=out,stderr=subprocess.DEVNULL,timeout=900,stdin=subprocess.DEVNULL)
-    if p.returncode or archive.stat().st_size!=candidate["size"] or digest(archive)!=candidate["digest"]:
+    download_archive(candidate,archive)
+    if archive.stat().st_size!=candidate["size"] or digest(archive)!=candidate["digest"]:
         raise RuntimeError("Архив CI не совпадает с размером или SHA-256 GitHub.")
-    with zipfile.ZipFile(archive) as z:
-        entries=z.infolist()
-        if len(entries)!=1 or entries[0].filename!="app-foss-debug.apk" or not 0<entries[0].file_size<=512*1024*1024:
-            raise RuntimeError("Неожиданный состав артефакта CI.")
-        with z.open(entries[0]) as inp, raw.open("xb") as out:
-            shutil.copyfileobj(inp,out)
+    save(message="Проверяем SHA-256 и распаковываем APK")
+    extract_ci_apk(archive,raw)
     verify_raw(raw,candidate)
     return dict(candidate,folder=str(folder),raw=str(raw),raw_sha=digest(raw))
 
@@ -472,8 +571,17 @@ def sign(candidate):
                       "--ks-key-alias","androiddebugkey","--out",str(partial),str(raw)],timeout=600)
     if p.returncode:
         raise RuntimeError("Подпись отменена или не выполнена.")
-    os.replace(partial,output)
-    data=make_metadata(output,candidate["version"],candidate["code"],sdk_tools())
+    with tempfile.TemporaryDirectory(dir=raw.parent) as stage:
+        checked=Path(stage)/output.name
+        os.replace(partial,checked)
+        data=make_metadata(checked,candidate["version"],candidate["code"],sdk_tools())
+        promoted=raw.parent/"verified.part.apk"
+        try:
+            shutil.copyfile(checked,promoted)
+            if digest(promoted)!=data["sha256"]: raise RuntimeError("Подписанный APK изменился при копировании.")
+            os.replace(promoted,output)
+        finally:
+            promoted.unlink(missing_ok=True)
     write_metadata(output,data)
     return dict(candidate,signed=str(output),signed_sha=data["sha256"],tested_sha=None,draft_id=None)
 
@@ -524,6 +632,12 @@ def perform(action,args):
                 save(message="Выпуск и артефакт не изменились.")
         else:
             save(release_candidate=dict(live,kind="release",source="ci"),message=live["message"],phase="checked")
+        return
+    if action=="import":
+        if len(args)!=1 or not args[0].strip(): raise RuntimeError("Введите путь к файлу.")
+        save(phase="preparing",message="Копируем и проверяем APK")
+        result=import_apk(args[0].strip())
+        save(test_candidate=result,phase="raw",message="Импортирован тестовый APK. Связь с CI не подтверждена.")
         return
     if action in ("ci","local"):
         candidate=resolve_ref(*args)
@@ -607,7 +721,7 @@ def worker(action,args):
                 save(busy=False,error=True,message="Другая операция OMA уже выполняется.")
                 return
             started=time.monotonic()
-            save(busy=True,error=False,action=action,operation_sha=None,started_at=int(time.time()),message="Операция: "+action)
+            save(busy=True,error=False,action=action,operation_sha=None,started_at=int(time.time()),message="Операция: "+action,download_active=False,download_token=None)
             try:
                 perform(action,args)
                 save(busy=False,error=False)
@@ -617,12 +731,14 @@ def worker(action,args):
                 state=read_state()
                 with (CACHE/"history.jsonl").open("a") as log:
                     log.write(json.dumps(dict(at=int(time.time()),duration=int(time.monotonic()-started),action=action,phase=state.get("phase"),error=state.get("error"),
-                        sha=state.get("operation_sha") if action in ("ci","local") else (state.get(("test" if action=="sign" and args[:1]==["test"] else "release")+"_candidate") or {}).get("sha"),message=state.get("message")),ensure_ascii=False)+"\n")
+                        sha=state.get("operation_sha") if action in ("ci","local","import") else (state.get(("test" if action=="sign" and args[:1]==["test"] else "release")+"_candidate") or {}).get("sha"),message=state.get("message")),ensure_ascii=False)+"\n")
 
 if __name__=="__main__":
     action=sys.argv[1]
     if action=="status":
         print(json.dumps(status(),ensure_ascii=False))
+    elif action=="cancel-download":
+        print(cancel_download(sys.argv[2] if len(sys.argv)==3 else ""))
     elif action=="sign":
         worker(action,sys.argv[2:])
         print(read_state().get("message",""))
@@ -734,7 +850,7 @@ def history_rows():
             rows.append(row)
         except (ValueError, KeyError, TypeError, OSError, OverflowError):
             continue
-    return {'rows': rows, 'count': len(rows), 'build_count': sum(x.get('action') in ('ci', 'local') for x in rows), 'error_count': sum(x.get('error') is True for x in rows)}
+    return {'rows': rows, 'count': len(rows), 'build_count': sum(x.get('action') in ('ci', 'local', 'import') for x in rows), 'error_count': sum(x.get('error') is True for x in rows)}
 
 def ci_preview(ref):
     # Display only; worker independently repeats authoritative checks.
@@ -907,6 +1023,7 @@ if __name__ == '__main__':
   state output = ""
   state syncOutput = ""
   state notes = ""
+  state importPath = ""
   state confirm = ""
   state branchQuery = ""
   state showMerged = false
@@ -930,13 +1047,13 @@ if __name__ == '__main__':
   let repoOk = repo != null && repo.ref == selectedRef && repo.error == "" && repo.stale != true
   let canBuild = repoOk && repo.full_hash != null && !startsWith(selectedRef, "upstream/") && !busy
   let ciMatches = repoOk && ci.ref == selectedRef && ci.sha == repo.full_hash
-  let currentTest = testCandidate && repoOk && candidate.sha == repo.full_hash
+  let currentTest = testCandidate && (candidate.source == "import" || (repoOk && candidate.sha == repo.full_hash))
   let ciAvailable = ciMatches && ci.status == "available"
   let ciMayTry = !ciMatches || ci.status == "unknown" || ciAvailable
   let currentReady = currentTest && ready
   let elapsed = str(now >= (studio.started_at ?? now) ? now - (studio.started_at ?? now) : 0) + " с"
-  let testBusy = busy && (request == "ci" || request == "local" || studio.action == "ci" || studio.action == "local")
-  let testFailed = !busy && studio.error == true && (studio.action == "ci" || studio.action == "local") && (studio.operation_sha == null || studio.operation_sha == repo.full_hash)
+  let testBusy = busy && (request == "ci" || request == "local" || request == "import" || studio.action == "ci" || studio.action == "local" || studio.action == "import")
+  let testFailed = !busy && studio.error == true && (studio.action == "ci" || studio.action == "local" || studio.action == "import") && (studio.operation_sha == null || studio.operation_sha == repo.full_hash)
   when request != "" && (now - requestedAt >= 5 || (studio.updated ?? 0) >= requestedAt + 1) { request = "" }
   on output { if value != "" && value != "ok" { request = ""; notify("OMA Studio", value) } }
   component OwlRule() {
@@ -1060,6 +1177,11 @@ if __name__ == '__main__':
       Column { fill: width; gap: 4; padding: 8; background: surface
         Text { text: studio.message ?? "Начинаем операцию…"; font: sans; color: accent; bold: true }
         if studio.busy == true && studio.started_at != null { Text { text: "Выполняется · " + elapsed; style: small; color: muted } }
+        if studio.download_active == true {
+          Text { text: str(studio.download_percent ?? 0) + "% · " + fmtBytes(studio.download_bytes ?? 0) + " / " + fmtBytes(studio.download_total ?? 0); font: sans; bold: true }
+          Text { text: fmtBytes(studio.download_speed ?? 0) + "/с" + (studio.download_eta != null ? " · ≈ " + str(studio.download_eta) + " с" : " · ожидание данных"); style: small; color: muted }
+          if studio.download_token != null { Box { onTap: output = run("python -c ${sh(studioHelper)} cancel-download ${sh(studio.download_token)}"); OwlAction { label: "Отменить загрузку"; role: "secondary" } } }
+        }
         Box { onTap: { view = "Журнал"; showLog = true }; StudioLink { label: "Открыть журнал" } }
       }
     }
@@ -1071,15 +1193,17 @@ if __name__ == '__main__':
     }
   }
   component CandidateDetails() {
-    if candidate.sha != null {
+    if candidate.sha != null || candidate.source == "import" {
       Column { fill: width; gap: 5; padding: 8; background: surface
-        Text { text: (candidate.source == "local" ? "Локальная сборка" : "Артефакт CI") + " · " + candidate.version + " / " + str(candidate.code); font: sans; bold: true }
-        Text { text: sub(candidate.sha, 0, 8) + (signed ? " · Подпись проверена" : ready ? " · APK проверен" : ""); style: small; color: signed || ready ? green : muted }
+        Text { text: (candidate.source == "import" ? "Импорт APK" : candidate.source == "local" ? "Локальная сборка" : "Артефакт CI") + " · " + candidate.version + " / " + str(candidate.code); font: sans; bold: true }
+        Text { text: (candidate.source == "import" ? "Локальный файл" : sub(candidate.sha, 0, 8)) + (signed ? " · Подпись проверена" : ready ? " · APK проверен" : ""); style: small; color: signed || ready ? green : muted }
+        if candidate.source == "import" { Text { text: "Только тестовый APK. Происхождение из CI не подтверждено."; font: sans; fontSize: 12; color: yellow } }
         if candidate.source == "local" { Text { text: "Только для тестов. Lint и тесты не запускались."; font: sans; fontSize: 12; color: yellow } }
         if candidate.source == "ci" && candidate.artifact != null && ready { Text { text: "SHA-256 артефакта проверена"; font: sans; fontSize: 12; color: green } }
         Box { onTap: showDetails = !showDetails; StudioLink { label: showDetails ? "Скрыть сведения" : "Сведения об APK" } }
         if showDetails {
-          Text { text: candidate.sha; style: small; color: muted }
+          if candidate.sha != null { Text { text: candidate.sha; style: small; color: muted } }
+          if candidate.source == "import" { Text { text: "SHA-256: " + candidate.raw_sha; style: small; color: muted } }
           if candidate.folder != null { Text { text: candidate.folder; style: small; color: muted } }
           if signed { Text { text: candidate.signed; style: small } }
           if candidate.run != null { Box { onTap: url("https://github.com/Xonars/dev.omalauncher-another/actions/runs/" + candidate.run); StudioLink { label: "Результат CI" } } }
@@ -1104,10 +1228,10 @@ if __name__ == '__main__':
   component HistoryRows(buildOnly) {
     if history.rows == null || history.count == 0 || ((buildOnly || historyFilter == "Сборки") && history.build_count == 0) || (historyFilter == "Ошибки" && history.error_count == 0) { Text { text: "Нет операций по этому фильтру."; font: sans; color: muted } }
     for entry in history.rows ?? [] {
-      if (!buildOnly || entry.action == "ci" || entry.action == "local") && (historyFilter == "Все" || (historyFilter == "Ошибки" && entry.error == true) || (historyFilter == "Сборки" && (entry.action == "ci" || entry.action == "local"))) {
+      if (!buildOnly || entry.action == "ci" || entry.action == "local" || entry.action == "import") && (historyFilter == "Все" || (historyFilter == "Ошибки" && entry.error == true) || (historyFilter == "Сборки" && (entry.action == "ci" || entry.action == "local" || entry.action == "import"))) {
         Column { fill: width; gap: 4; padding: 6; background: surface
           Row { fill: width; gap: 8
-            Text { text: entry.action == "ci" ? "APK из CI" : entry.action == "local" ? "Локальная сборка" : entry.action == "check" ? "Проверка main" : entry.action == "sign" ? "Подпись APK" : entry.action == "download" ? "Скачивание релиза" : entry.action == "tested" ? "Приёмка APK" : entry.action == "draft" ? "Черновик релиза" : entry.action == "publish" ? "Публикация" : entry.action; font: sans; weight: 1; bold: true }
+            Text { text: entry.action == "import" ? "Импорт APK" : entry.action == "ci" ? "APK из CI" : entry.action == "local" ? "Локальная сборка" : entry.action == "check" ? "Проверка main" : entry.action == "sign" ? "Подпись APK" : entry.action == "download" ? "Скачивание релиза" : entry.action == "tested" ? "Приёмка APK" : entry.action == "draft" ? "Черновик релиза" : entry.action == "publish" ? "Публикация" : entry.action; font: sans; weight: 1; bold: true }
             Text { text: entry.error == true ? "Ошибка" : "Готово"; font: sans; color: entry.error == true ? red : green }
           }
           Text { text: entry.date + " · " + entry.duration_text; style: small; color: muted }
@@ -1213,7 +1337,14 @@ if __name__ == '__main__':
           Box { onTap: { view = "Журнал"; showLog = true }; StudioLink { label: "Открыть журнал ошибки" } }
         }
         if !busy {
-          if confirm == "ci" || confirm == "local" {
+          if confirm == "import" {
+            OwlDialogHeading { label: "Импортировать APK или ZIP"; description: "Путь в Linux. Только OMA Another; подпись прежним ключом. Не релизный кандидат." }
+            Input { text: importPath; placeholder: "/sdcard/Download/…apk или .zip"; onChange: importPath = value }
+            Grid { columns: 2; gap: 6
+              Box { onTap: confirm = ""; OwlAction { label: "Отмена"; role: "secondary" } }
+              if trim(importPath) != "" { Box { onTap: { request = "import"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} import ${sh(importPath)}"); confirm = ""; newBuild = false }; OwlAction { label: "Проверить файл"; role: "primary" } } }
+            }
+          } else if confirm == "ci" || confirm == "local" {
             OwlDialogHeading { label: confirm == "local" ? "Собрать локально?" : "Скачать APK из CI?"; description: confirm == "local" ? "Только доверенная ветка. Отдельный worktree не является песочницей. Тесты и lint остаются в CI." : "Загрузить и проверить артефакт выбранного коммита." }
             Grid { columns: 2; gap: 6
               Box { onTap: confirm = ""; OwlAction { label: "Отмена"; role: "secondary" } }
@@ -1231,7 +1362,10 @@ if __name__ == '__main__':
             Box { onTap: confirm = "local"; OwlAction { label: "Собрать локально"; role: ciMayTry ? "secondary" : "primary" } }
             if currentReady && newBuild && !testFailed { Box { onTap: newBuild = false; StudioLink { label: "Вернуться к готовому APK" } } }
           } else { Text { text: "Ожидаем актуальные сведения о коммите."; font: sans; color: muted } }
-          if confirm == "" { Box { onTap: { view = "Разработка"; showDetails = false }; StudioLink { label: "Выбрать ветку" } } }
+          if confirm == "" {
+            Box { onTap: confirm = "import"; OwlAction { label: "Импортировать APK / ZIP"; role: "secondary" } }
+            Box { onTap: { view = "Разработка"; showDetails = false }; StudioLink { label: "Выбрать ветку" } }
+          }
         }
         if testCandidate && (testFailed || testBusy || !currentTest || newBuild) {
           Text { text: "Предыдущий APK (не результат текущей попытки)"; font: sans; fontSize: 12; color: yellow }
@@ -1241,7 +1375,7 @@ if __name__ == '__main__':
         }
         Box { onTap: showSteps = !showSteps; StudioLink { label: showSteps ? "Скрыть этапы" : "Этапы подготовки" } }
         if showSteps {
-          OwlStep { label: "Точный коммит"; number: 1; phase: repoOk ? "done" : "pending"; duration: "" }
+          OwlStep { label: candidate.source == "import" ? "Локальный файл" : "Точный коммит"; number: 1; phase: candidate.source == "import" || repoOk ? "done" : "pending"; duration: "" }
           OwlStep { label: "Получение и проверка APK"; number: 2; phase: testBusy ? "running" : testFailed ? "failed" : currentReady ? "done" : "pending"; duration: "" }
           OwlStep { label: "Локальная подпись"; number: 3; phase: currentReady && signed && !testBusy && !testFailed ? "done" : "pending"; duration: "" }
           OwlStep { label: "Передача вручную"; number: 4; phase: "pending"; duration: "" }
@@ -1346,7 +1480,7 @@ if __name__ == '__main__':
         Grid { columns: 3; gap: 4
           for filter in ["Все", "Сборки", "Ошибки"] { Box { onTap: historyFilter = filter; OwlChoice { label: filter; active: historyFilter == filter } } }
         }
-        Text { text: "Вывод локального сборщика"; font: sans; bold: true }
+        Text { text: "Журнал загрузки и сборки"; font: sans; bold: true }
         if trim(buildLog ?? "") == "" { Text { text: "Локальная сборка ещё не запускалась или вывод отсутствует."; font: sans; color: muted } }
         else {
           Box { onTap: showLog = !showLog; OwlAction { label: showLog ? "Скрыть вывод" : "Показать вывод сборщика"; role: "secondary" } }

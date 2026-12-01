@@ -1,5 +1,5 @@
 app "OMA · Studio" {
-  meta { owl: 18; version: "1.2.2"; description: "Development and release center for OMA Another"; license: "MIT"; category: "dev" }
+  meta { owl: 18; version: "1.3.0"; description: "Development and release center for OMA Another"; license: "MIT"; category: "dev" }
   title: "OMA · Studio"
   back: view != "Обзор"
   onBack: { view = "Обзор"; confirm = ""; showDetails = false; showSteps = false; newBuild = false }
@@ -21,6 +21,7 @@ app "OMA · Studio" {
   state output = ""
   state syncOutput = ""
   state notes = ""
+  state importPath = ""
   state confirm = ""
   state branchQuery = ""
   state showMerged = false
@@ -44,13 +45,13 @@ app "OMA · Studio" {
   let repoOk = repo != null && repo.ref == selectedRef && repo.error == "" && repo.stale != true
   let canBuild = repoOk && repo.full_hash != null && !startsWith(selectedRef, "upstream/") && !busy
   let ciMatches = repoOk && ci.ref == selectedRef && ci.sha == repo.full_hash
-  let currentTest = testCandidate && repoOk && candidate.sha == repo.full_hash
+  let currentTest = testCandidate && (candidate.source == "import" || (repoOk && candidate.sha == repo.full_hash))
   let ciAvailable = ciMatches && ci.status == "available"
   let ciMayTry = !ciMatches || ci.status == "unknown" || ciAvailable
   let currentReady = currentTest && ready
   let elapsed = str(now >= (studio.started_at ?? now) ? now - (studio.started_at ?? now) : 0) + " с"
-  let testBusy = busy && (request == "ci" || request == "local" || studio.action == "ci" || studio.action == "local")
-  let testFailed = !busy && studio.error == true && (studio.action == "ci" || studio.action == "local") && (studio.operation_sha == null || studio.operation_sha == repo.full_hash)
+  let testBusy = busy && (request == "ci" || request == "local" || request == "import" || studio.action == "ci" || studio.action == "local" || studio.action == "import")
+  let testFailed = !busy && studio.error == true && (studio.action == "ci" || studio.action == "local" || studio.action == "import") && (studio.operation_sha == null || studio.operation_sha == repo.full_hash)
   when request != "" && (now - requestedAt >= 5 || (studio.updated ?? 0) >= requestedAt + 1) { request = "" }
   on output { if value != "" && value != "ok" { request = ""; notify("OMA Studio", value) } }
   // @components
@@ -74,6 +75,11 @@ app "OMA · Studio" {
       Column { fill: width; gap: 4; padding: 8; background: surface
         Text { text: studio.message ?? "Начинаем операцию…"; font: sans; color: accent; bold: true }
         if studio.busy == true && studio.started_at != null { Text { text: "Выполняется · " + elapsed; style: small; color: muted } }
+        if studio.download_active == true {
+          Text { text: str(studio.download_percent ?? 0) + "% · " + fmtBytes(studio.download_bytes ?? 0) + " / " + fmtBytes(studio.download_total ?? 0); font: sans; bold: true }
+          Text { text: fmtBytes(studio.download_speed ?? 0) + "/с" + (studio.download_eta != null ? " · ≈ " + str(studio.download_eta) + " с" : " · ожидание данных"); style: small; color: muted }
+          if studio.download_token != null { Box { onTap: output = run("python -c ${sh(studioHelper)} cancel-download ${sh(studio.download_token)}"); OwlAction { label: "Отменить загрузку"; role: "secondary" } } }
+        }
         Box { onTap: { view = "Журнал"; showLog = true }; StudioLink { label: "Открыть журнал" } }
       }
     }
@@ -85,15 +91,17 @@ app "OMA · Studio" {
     }
   }
   component CandidateDetails() {
-    if candidate.sha != null {
+    if candidate.sha != null || candidate.source == "import" {
       Column { fill: width; gap: 5; padding: 8; background: surface
-        Text { text: (candidate.source == "local" ? "Локальная сборка" : "Артефакт CI") + " · " + candidate.version + " / " + str(candidate.code); font: sans; bold: true }
-        Text { text: sub(candidate.sha, 0, 8) + (signed ? " · Подпись проверена" : ready ? " · APK проверен" : ""); style: small; color: signed || ready ? green : muted }
+        Text { text: (candidate.source == "import" ? "Импорт APK" : candidate.source == "local" ? "Локальная сборка" : "Артефакт CI") + " · " + candidate.version + " / " + str(candidate.code); font: sans; bold: true }
+        Text { text: (candidate.source == "import" ? "Локальный файл" : sub(candidate.sha, 0, 8)) + (signed ? " · Подпись проверена" : ready ? " · APK проверен" : ""); style: small; color: signed || ready ? green : muted }
+        if candidate.source == "import" { Text { text: "Только тестовый APK. Происхождение из CI не подтверждено."; font: sans; fontSize: 12; color: yellow } }
         if candidate.source == "local" { Text { text: "Только для тестов. Lint и тесты не запускались."; font: sans; fontSize: 12; color: yellow } }
         if candidate.source == "ci" && candidate.artifact != null && ready { Text { text: "SHA-256 артефакта проверена"; font: sans; fontSize: 12; color: green } }
         Box { onTap: showDetails = !showDetails; StudioLink { label: showDetails ? "Скрыть сведения" : "Сведения об APK" } }
         if showDetails {
-          Text { text: candidate.sha; style: small; color: muted }
+          if candidate.sha != null { Text { text: candidate.sha; style: small; color: muted } }
+          if candidate.source == "import" { Text { text: "SHA-256: " + candidate.raw_sha; style: small; color: muted } }
           if candidate.folder != null { Text { text: candidate.folder; style: small; color: muted } }
           if signed { Text { text: candidate.signed; style: small } }
           if candidate.run != null { Box { onTap: url("https://github.com/Xonars/dev.omalauncher-another/actions/runs/" + candidate.run); StudioLink { label: "Результат CI" } } }
@@ -118,10 +126,10 @@ app "OMA · Studio" {
   component HistoryRows(buildOnly) {
     if history.rows == null || history.count == 0 || ((buildOnly || historyFilter == "Сборки") && history.build_count == 0) || (historyFilter == "Ошибки" && history.error_count == 0) { Text { text: "Нет операций по этому фильтру."; font: sans; color: muted } }
     for entry in history.rows ?? [] {
-      if (!buildOnly || entry.action == "ci" || entry.action == "local") && (historyFilter == "Все" || (historyFilter == "Ошибки" && entry.error == true) || (historyFilter == "Сборки" && (entry.action == "ci" || entry.action == "local"))) {
+      if (!buildOnly || entry.action == "ci" || entry.action == "local" || entry.action == "import") && (historyFilter == "Все" || (historyFilter == "Ошибки" && entry.error == true) || (historyFilter == "Сборки" && (entry.action == "ci" || entry.action == "local" || entry.action == "import"))) {
         Column { fill: width; gap: 4; padding: 6; background: surface
           Row { fill: width; gap: 8
-            Text { text: entry.action == "ci" ? "APK из CI" : entry.action == "local" ? "Локальная сборка" : entry.action == "check" ? "Проверка main" : entry.action == "sign" ? "Подпись APK" : entry.action == "download" ? "Скачивание релиза" : entry.action == "tested" ? "Приёмка APK" : entry.action == "draft" ? "Черновик релиза" : entry.action == "publish" ? "Публикация" : entry.action; font: sans; weight: 1; bold: true }
+            Text { text: entry.action == "import" ? "Импорт APK" : entry.action == "ci" ? "APK из CI" : entry.action == "local" ? "Локальная сборка" : entry.action == "check" ? "Проверка main" : entry.action == "sign" ? "Подпись APK" : entry.action == "download" ? "Скачивание релиза" : entry.action == "tested" ? "Приёмка APK" : entry.action == "draft" ? "Черновик релиза" : entry.action == "publish" ? "Публикация" : entry.action; font: sans; weight: 1; bold: true }
             Text { text: entry.error == true ? "Ошибка" : "Готово"; font: sans; color: entry.error == true ? red : green }
           }
           Text { text: entry.date + " · " + entry.duration_text; style: small; color: muted }
@@ -227,7 +235,14 @@ app "OMA · Studio" {
           Box { onTap: { view = "Журнал"; showLog = true }; StudioLink { label: "Открыть журнал ошибки" } }
         }
         if !busy {
-          if confirm == "ci" || confirm == "local" {
+          if confirm == "import" {
+            OwlDialogHeading { label: "Импортировать APK или ZIP"; description: "Путь в Linux. Только OMA Another; подпись прежним ключом. Не релизный кандидат." }
+            Input { text: importPath; placeholder: "/sdcard/Download/…apk или .zip"; onChange: importPath = value }
+            Grid { columns: 2; gap: 6
+              Box { onTap: confirm = ""; OwlAction { label: "Отмена"; role: "secondary" } }
+              if trim(importPath) != "" { Box { onTap: { request = "import"; requestedAt = now; output = run("python -c ${sh(studioLauncher)} ${sh(studioHelper)} import ${sh(importPath)}"); confirm = ""; newBuild = false }; OwlAction { label: "Проверить файл"; role: "primary" } } }
+            }
+          } else if confirm == "ci" || confirm == "local" {
             OwlDialogHeading { label: confirm == "local" ? "Собрать локально?" : "Скачать APK из CI?"; description: confirm == "local" ? "Только доверенная ветка. Отдельный worktree не является песочницей. Тесты и lint остаются в CI." : "Загрузить и проверить артефакт выбранного коммита." }
             Grid { columns: 2; gap: 6
               Box { onTap: confirm = ""; OwlAction { label: "Отмена"; role: "secondary" } }
@@ -245,7 +260,10 @@ app "OMA · Studio" {
             Box { onTap: confirm = "local"; OwlAction { label: "Собрать локально"; role: ciMayTry ? "secondary" : "primary" } }
             if currentReady && newBuild && !testFailed { Box { onTap: newBuild = false; StudioLink { label: "Вернуться к готовому APK" } } }
           } else { Text { text: "Ожидаем актуальные сведения о коммите."; font: sans; color: muted } }
-          if confirm == "" { Box { onTap: { view = "Разработка"; showDetails = false }; StudioLink { label: "Выбрать ветку" } } }
+          if confirm == "" {
+            Box { onTap: confirm = "import"; OwlAction { label: "Импортировать APK / ZIP"; role: "secondary" } }
+            Box { onTap: { view = "Разработка"; showDetails = false }; StudioLink { label: "Выбрать ветку" } }
+          }
         }
         if testCandidate && (testFailed || testBusy || !currentTest || newBuild) {
           Text { text: "Предыдущий APK (не результат текущей попытки)"; font: sans; fontSize: 12; color: yellow }
@@ -255,7 +273,7 @@ app "OMA · Studio" {
         }
         Box { onTap: showSteps = !showSteps; StudioLink { label: showSteps ? "Скрыть этапы" : "Этапы подготовки" } }
         if showSteps {
-          OwlStep { label: "Точный коммит"; number: 1; phase: repoOk ? "done" : "pending"; duration: "" }
+          OwlStep { label: candidate.source == "import" ? "Локальный файл" : "Точный коммит"; number: 1; phase: candidate.source == "import" || repoOk ? "done" : "pending"; duration: "" }
           OwlStep { label: "Получение и проверка APK"; number: 2; phase: testBusy ? "running" : testFailed ? "failed" : currentReady ? "done" : "pending"; duration: "" }
           OwlStep { label: "Локальная подпись"; number: 3; phase: currentReady && signed && !testBusy && !testFailed ? "done" : "pending"; duration: "" }
           OwlStep { label: "Передача вручную"; number: 4; phase: "pending"; duration: "" }
@@ -360,7 +378,7 @@ app "OMA · Studio" {
         Grid { columns: 3; gap: 4
           for filter in ["Все", "Сборки", "Ошибки"] { Box { onTap: historyFilter = filter; OwlChoice { label: filter; active: historyFilter == filter } } }
         }
-        Text { text: "Вывод локального сборщика"; font: sans; bold: true }
+        Text { text: "Журнал загрузки и сборки"; font: sans; bold: true }
         if trim(buildLog ?? "") == "" { Text { text: "Локальная сборка ещё не запускалась или вывод отсутствует."; font: sans; color: muted } }
         else {
           Box { onTap: showLog = !showLog; OwlAction { label: showLog ? "Скрыть вывод" : "Показать вывод сборщика"; role: "secondary" } }
