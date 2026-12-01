@@ -30,3 +30,7 @@ Compact six-item mobile navigation, desktop sidebar, concise overview with local
 ## 1.2.2 — Canonical release names
 
 New stable tags use `vMAJOR.MINOR.PATCH`; the GitHub title is `OMA Another <version>`. Build numbers remain internal versionCode values. Historical build-suffixed releases still count toward the published build. Recheck main to migrate a cached candidate without an existing draft; previously signed APKs are retained if the exact CI artifact is unchanged. Existing old-format drafts need manual review. Signing, acceptance and artifact verification are unchanged.
+
+## 1.3.0 — APK intake and download diagnostics
+
+Import a local OMA Another APK or ZIP containing exactly app-foss-debug.apk. Enter the Linux-visible path. Copy to a private test candidate, check package/version, signature and required ARM64 libraries, record raw SHA-256. No GitHub provenance is inferred. Existing pinned launcher certificate and interactive local key are used; imported candidates cannot be published. Other package IDs still use OMA Key. The source remains unchanged. CI downloads expose bytes, percent, recent transfer rate and approximate ETA; no bytes for 60 s or 900 s total abort, cancel is tied to current download token. Retry starts fresh; no resume. Previous candidate survives failure. Only gh exit code and byte counts are logged (not potentially sensitive redirect URLs). No installation on current phone or key migration. Device verification required.

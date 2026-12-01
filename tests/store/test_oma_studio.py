@@ -78,13 +78,43 @@ class StudioTest(unittest.TestCase):
 
     def test_guided_workflow_layout(self):
         source=APP.read_text()
-        self.assertIn("version: \"1.2.2\"",source)
+        self.assertIn("version: \"1.3.0\"",source)
         self.assertIn("Grid { columns: 6; gap: 2",source)
         self.assertIn("currentReady && !newBuild && !testFailed",source)
         self.assertIn("Подготовить другую сборку",source)
         self.assertIn("started_at=int(time.time())",source)
         self.assertIn("repo.published.behind",source)
         self.assertIn("Проверка на тестовом устройстве",source)
+
+    def test_import_never_becomes_release(self):
+        ns=load()
+        from unittest.mock import Mock
+        save=Mock()
+        candidate=dict(kind="test",source="import",version="1.15.0",code=79,raw_sha="b"*64)
+        with patch.dict(ns,read_state=lambda:{},import_apk=lambda path:candidate,save=save):
+            ns["perform"]("import",["/tmp/test.apk"])
+        self.assertIn(candidate,[call.kwargs.get("test_candidate") for call in save.call_args_list])
+        self.assertTrue(all("release_candidate" not in call.kwargs for call in save.call_args_list))
+
+    def test_import_archive_exact_entry(self):
+        import zipfile
+        ns=load()
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp); archive=folder/"ci.zip"; raw=folder/"raw.apk"
+            with zipfile.ZipFile(archive,"w") as z: z.writestr("app-foss-debug.apk",b"apk")
+            ns["extract_ci_apk"](archive,raw)
+            self.assertEqual(raw.read_bytes(),b"apk")
+            with zipfile.ZipFile(archive,"w") as z: z.writestr("../app-foss-debug.apk",b"bad")
+            with self.assertRaises(RuntimeError): ns["extract_ci_apk"](archive,folder/"other.apk")
+
+    def test_cancel_is_bound_to_current_download(self):
+        ns=load()
+        with tempfile.TemporaryDirectory() as tmp:
+            token="a"*32
+            with patch.dict(ns,CACHE=Path(tmp),read_state=lambda:dict(busy=True,download_active=True,download_token=token)):
+                self.assertNotEqual(ns["cancel_download"]("b"*32),"ok")
+                self.assertEqual(ns["cancel_download"](token),"ok")
+                self.assertTrue((Path(tmp)/("cancel-"+token)).exists())
 
     def test_test_candidate_never_publishes(self):
         ns=load()

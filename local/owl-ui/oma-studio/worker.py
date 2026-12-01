@@ -113,22 +113,121 @@ def new_folder(candidate):
     folder.mkdir(parents=True,exist_ok=False)
     return folder
 
+MAX_APK = 512*1024*1024
+
+def extract_ci_apk(archive, raw):
+    with zipfile.ZipFile(archive) as z:
+        entries=z.infolist()
+        if len(entries)!=1 or entries[0].filename!="app-foss-debug.apk" or not 0<entries[0].file_size<=MAX_APK:
+            raise RuntimeError("В ZIP должен быть только app-foss-debug.apk.")
+        with z.open(entries[0]) as inp, raw.open("xb") as out:
+            shutil.copyfileobj(inp,out)
+
+def copy_import(source, target):
+    import stat
+    fd=os.open(source,os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    with os.fdopen(fd,"rb") as inp:
+        st=os.fstat(inp.fileno())
+        if not stat.S_ISREG(st.st_mode) or not 0<st.st_size<=MAX_APK:
+            raise RuntimeError("Нужен обычный APK или ZIP до 512 МиБ.")
+        total=0
+        with target.open("xb") as out:
+            while chunk:=inp.read(1024*1024):
+                total+=len(chunk)
+                if total>MAX_APK: raise RuntimeError("Файл слишком большой.")
+                out.write(chunk)
+        if total!=st.st_size: raise RuntimeError("Файл изменился при копировании.")
+
+def import_apk(path):
+    source=Path(path).expanduser()
+    if source.suffix.lower() not in (".apk",".zip"):
+        raise RuntimeError("Введите путь к APK или ZIP.")
+    folder=OUTPUT/("import-"+uuid.uuid4().hex)
+    folder.mkdir(parents=True,exist_ok=False)
+    raw=folder/"app-foss-debug.apk"
+    try:
+        if source.suffix.lower()==".zip":
+            archive=folder/"import.zip"
+            copy_import(source,archive)
+            extract_ci_apk(archive,raw)
+        else:
+            copy_import(source,raw)
+        badging=command([sdk_tools()/"aapt2","dump","badging",raw],timeout=60)
+        m=re.search(r"^package: name='([^']+)' versionCode='([0-9]+)' versionName='([^']+)'",badging,re.M)
+        if not m or m[1]!=APP_ID or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+",m[3]) or not 0<int(m[2])<=2147483647:
+            raise RuntimeError("Нужен полный APK OMA Another с корректной версией.")
+        candidate=dict(kind="test",source="import",version=m[3],code=int(m[2]),folder=str(folder),raw=str(raw))
+        verify_raw(raw,candidate)
+        return dict(candidate,raw_sha=digest(raw))
+    except Exception:
+        shutil.rmtree(folder,ignore_errors=True)
+        raise
+
+def cancel_download(token):
+    state=read_state()
+    if re.fullmatch(r"[0-9a-f]{32}",token) and state.get("busy") and state.get("download_active") and state.get("download_token")==token:
+        (CACHE/("cancel-"+token)).touch(mode=0o600)
+        return "ok"
+    return "Загрузка уже завершилась или изменилась."
+
+def download_archive(candidate, archive):
+    token=uuid.uuid4().hex
+    marker=CACHE/("cancel-"+token)
+    started=last_change=last_sample=time.monotonic()
+    previous=last_bytes=0
+    size=candidate["size"]
+    save(download_active=True,download_token=token,download_bytes=0,download_total=size,download_speed=0,download_eta=None,download_percent=0)
+    try:
+        with archive.open("xb") as out, (CACHE/"build.log").open("a") as log:
+            log.write("\n--- CI download artifact "+candidate["artifact"]+" ---\n");log.flush()
+            # Do not log raw stderr: signed redirect URLs may contain credentials.
+            p=subprocess.Popen(["gh","api",API+"/actions/artifacts/"+candidate["artifact"]+"/zip"],
+                stdout=out,stderr=subprocess.DEVNULL,stdin=subprocess.DEVNULL)
+            try:
+                while True:
+                    now=time.monotonic()
+                    count=archive.stat().st_size
+                    if marker.exists(): raise RuntimeError("Загрузка отменена.")
+                    if count>size: raise RuntimeError("Размер архива превышает метаданные GitHub.")
+                    if count!=last_bytes:
+                        last_change=now;last_bytes=count
+                    if now-last_change>=60: raise RuntimeError("Нет данных CI 60 с. Повторите загрузку или импортируйте ZIP.")
+                    if now-started>=900: raise RuntimeError("Превышено время загрузки CI (900 с).")
+                    code=p.poll()
+                    if now-last_sample>=1 or code is not None:
+                        speed=int((count-previous)/max(.001,now-last_sample))
+                        save(download_bytes=count,download_total=size,download_speed=speed,
+                            download_eta=int((size-count)/speed) if speed>0 else None,
+                            download_percent=min(100,int(count*100/size)))
+                        last_sample=now;previous=count
+                    if code is not None:
+                        log.write(f"gh exit {code}, bytes {count}/{size}\n");log.flush()
+                        if code: raise RuntimeError(f"GitHub CLI завершился с кодом {code}. Проверьте сеть и gh auth status.")
+                        break
+                    time.sleep(.25)
+            finally:
+                if p.poll() is None:
+                    p.terminate()
+                    try: p.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        p.kill();p.wait()
+    except Exception:
+        archive.unlink(missing_ok=True)
+        raise
+    finally:
+        marker.unlink(missing_ok=True)
+        save(download_active=False,download_token=None)
+
 def fetch_apk(candidate):
     folder=new_folder(candidate)
     raw=folder/"app-foss-debug.apk"
     archive=folder/"ci.zip"
     save(message="Получаем артефакт CI",folder=str(folder))
-    with archive.open("wb") as out:
-        p=subprocess.run(["gh","api",API+"/actions/artifacts/"+candidate["artifact"]+"/zip"],
-                         stdout=out,stderr=subprocess.DEVNULL,timeout=900,stdin=subprocess.DEVNULL)
-    if p.returncode or archive.stat().st_size!=candidate["size"] or digest(archive)!=candidate["digest"]:
+    download_archive(candidate,archive)
+    if archive.stat().st_size!=candidate["size"] or digest(archive)!=candidate["digest"]:
         raise RuntimeError("Архив CI не совпадает с размером или SHA-256 GitHub.")
-    with zipfile.ZipFile(archive) as z:
-        entries=z.infolist()
-        if len(entries)!=1 or entries[0].filename!="app-foss-debug.apk" or not 0<entries[0].file_size<=512*1024*1024:
-            raise RuntimeError("Неожиданный состав артефакта CI.")
-        with z.open(entries[0]) as inp, raw.open("xb") as out:
-            shutil.copyfileobj(inp,out)
+    save(message="Проверяем SHA-256 и распаковываем APK")
+    extract_ci_apk(archive,raw)
     verify_raw(raw,candidate)
     return dict(candidate,folder=str(folder),raw=str(raw),raw_sha=digest(raw))
 
@@ -298,8 +397,11 @@ def sign(candidate):
                       "--ks-key-alias","androiddebugkey","--out",str(partial),str(raw)],timeout=600)
     if p.returncode:
         raise RuntimeError("Подпись отменена или не выполнена.")
-    os.replace(partial,output)
-    data=make_metadata(output,candidate["version"],candidate["code"],sdk_tools())
+    with tempfile.TemporaryDirectory(dir=raw.parent) as stage:
+        checked=Path(stage)/output.name
+        os.replace(partial,checked)
+        data=make_metadata(checked,candidate["version"],candidate["code"],sdk_tools())
+        shutil.copyfile(checked,output)
     write_metadata(output,data)
     return dict(candidate,signed=str(output),signed_sha=data["sha256"],tested_sha=None,draft_id=None)
 
@@ -350,6 +452,12 @@ def perform(action,args):
                 save(message="Выпуск и артефакт не изменились.")
         else:
             save(release_candidate=dict(live,kind="release",source="ci"),message=live["message"],phase="checked")
+        return
+    if action=="import":
+        if len(args)!=1 or not args[0].strip(): raise RuntimeError("Введите путь к файлу.")
+        save(phase="preparing",message="Копируем и проверяем APK")
+        result=import_apk(args[0].strip())
+        save(test_candidate=result,phase="raw",message="Импортирован тестовый APK. Связь с CI не подтверждена.")
         return
     if action in ("ci","local"):
         candidate=resolve_ref(*args)
@@ -433,7 +541,7 @@ def worker(action,args):
                 save(busy=False,error=True,message="Другая операция OMA уже выполняется.")
                 return
             started=time.monotonic()
-            save(busy=True,error=False,action=action,operation_sha=None,started_at=int(time.time()),message="Операция: "+action)
+            save(busy=True,error=False,action=action,operation_sha=None,started_at=int(time.time()),message="Операция: "+action,download_active=False,download_token=None)
             try:
                 perform(action,args)
                 save(busy=False,error=False)
@@ -443,12 +551,14 @@ def worker(action,args):
                 state=read_state()
                 with (CACHE/"history.jsonl").open("a") as log:
                     log.write(json.dumps(dict(at=int(time.time()),duration=int(time.monotonic()-started),action=action,phase=state.get("phase"),error=state.get("error"),
-                        sha=state.get("operation_sha") if action in ("ci","local") else (state.get(("test" if action=="sign" and args[:1]==["test"] else "release")+"_candidate") or {}).get("sha"),message=state.get("message")),ensure_ascii=False)+"\n")
+                        sha=state.get("operation_sha") if action in ("ci","local","import") else (state.get(("test" if action=="sign" and args[:1]==["test"] else "release")+"_candidate") or {}).get("sha"),message=state.get("message")),ensure_ascii=False)+"\n")
 
 if __name__=="__main__":
     action=sys.argv[1]
     if action=="status":
         print(json.dumps(status(),ensure_ascii=False))
+    elif action=="cancel-download":
+        print(cancel_download(sys.argv[2] if len(sys.argv)==3 else ""))
     elif action=="sign":
         worker(action,sys.argv[2:])
         print(read_state().get("message",""))
