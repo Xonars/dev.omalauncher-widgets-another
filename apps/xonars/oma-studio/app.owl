@@ -206,7 +206,7 @@ def status():
         except BlockingIOError:
             return read_state()
         if read_state().get("busy"):
-            return save(busy=False, message="Операция прервана. Проверьте результаты.", error=True)
+            return save(busy=False, download_active=False, download_token=None, message="Операция прервана. Проверьте результаты.", error=True)
         return read_state()
 
 def digest(path):
@@ -575,7 +575,13 @@ def sign(candidate):
         checked=Path(stage)/output.name
         os.replace(partial,checked)
         data=make_metadata(checked,candidate["version"],candidate["code"],sdk_tools())
-        shutil.copyfile(checked,output)
+        promoted=raw.parent/"verified.part.apk"
+        try:
+            shutil.copyfile(checked,promoted)
+            if digest(promoted)!=data["sha256"]: raise RuntimeError("Подписанный APK изменился при копировании.")
+            os.replace(promoted,output)
+        finally:
+            promoted.unlink(missing_ok=True)
     write_metadata(output,data)
     return dict(candidate,signed=str(output),signed_sha=data["sha256"],tested_sha=None,draft_id=None)
 
@@ -844,7 +850,7 @@ def history_rows():
             rows.append(row)
         except (ValueError, KeyError, TypeError, OSError, OverflowError):
             continue
-    return {'rows': rows, 'count': len(rows), 'build_count': sum(x.get('action') in ('ci', 'local') for x in rows), 'error_count': sum(x.get('error') is True for x in rows)}
+    return {'rows': rows, 'count': len(rows), 'build_count': sum(x.get('action') in ('ci', 'local', 'import') for x in rows), 'error_count': sum(x.get('error') is True for x in rows)}
 
 def ci_preview(ref):
     # Display only; worker independently repeats authoritative checks.
@@ -1222,7 +1228,7 @@ if __name__ == '__main__':
   component HistoryRows(buildOnly) {
     if history.rows == null || history.count == 0 || ((buildOnly || historyFilter == "Сборки") && history.build_count == 0) || (historyFilter == "Ошибки" && history.error_count == 0) { Text { text: "Нет операций по этому фильтру."; font: sans; color: muted } }
     for entry in history.rows ?? [] {
-      if (!buildOnly || entry.action == "ci" || entry.action == "local") && (historyFilter == "Все" || (historyFilter == "Ошибки" && entry.error == true) || (historyFilter == "Сборки" && (entry.action == "ci" || entry.action == "local"))) {
+      if (!buildOnly || entry.action == "ci" || entry.action == "local" || entry.action == "import") && (historyFilter == "Все" || (historyFilter == "Ошибки" && entry.error == true) || (historyFilter == "Сборки" && (entry.action == "ci" || entry.action == "local" || entry.action == "import"))) {
         Column { fill: width; gap: 4; padding: 6; background: surface
           Row { fill: width; gap: 8
             Text { text: entry.action == "import" ? "Импорт APK" : entry.action == "ci" ? "APK из CI" : entry.action == "local" ? "Локальная сборка" : entry.action == "check" ? "Проверка main" : entry.action == "sign" ? "Подпись APK" : entry.action == "download" ? "Скачивание релиза" : entry.action == "tested" ? "Приёмка APK" : entry.action == "draft" ? "Черновик релиза" : entry.action == "publish" ? "Публикация" : entry.action; font: sans; weight: 1; bold: true }

@@ -32,7 +32,7 @@ def status():
         except BlockingIOError:
             return read_state()
         if read_state().get("busy"):
-            return save(busy=False, message="Операция прервана. Проверьте результаты.", error=True)
+            return save(busy=False, download_active=False, download_token=None, message="Операция прервана. Проверьте результаты.", error=True)
         return read_state()
 
 def digest(path):
@@ -401,7 +401,13 @@ def sign(candidate):
         checked=Path(stage)/output.name
         os.replace(partial,checked)
         data=make_metadata(checked,candidate["version"],candidate["code"],sdk_tools())
-        shutil.copyfile(checked,output)
+        promoted=raw.parent/"verified.part.apk"
+        try:
+            shutil.copyfile(checked,promoted)
+            if digest(promoted)!=data["sha256"]: raise RuntimeError("Подписанный APK изменился при копировании.")
+            os.replace(promoted,output)
+        finally:
+            promoted.unlink(missing_ok=True)
     write_metadata(output,data)
     return dict(candidate,signed=str(output),signed_sha=data["sha256"],tested_sha=None,draft_id=None)
 

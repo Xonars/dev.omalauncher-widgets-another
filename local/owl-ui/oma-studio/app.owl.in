@@ -126,7 +126,7 @@ app "OMA · Studio" {
   component HistoryRows(buildOnly) {
     if history.rows == null || history.count == 0 || ((buildOnly || historyFilter == "Сборки") && history.build_count == 0) || (historyFilter == "Ошибки" && history.error_count == 0) { Text { text: "Нет операций по этому фильтру."; font: sans; color: muted } }
     for entry in history.rows ?? [] {
-      if (!buildOnly || entry.action == "ci" || entry.action == "local") && (historyFilter == "Все" || (historyFilter == "Ошибки" && entry.error == true) || (historyFilter == "Сборки" && (entry.action == "ci" || entry.action == "local"))) {
+      if (!buildOnly || entry.action == "ci" || entry.action == "local" || entry.action == "import") && (historyFilter == "Все" || (historyFilter == "Ошибки" && entry.error == true) || (historyFilter == "Сборки" && (entry.action == "ci" || entry.action == "local" || entry.action == "import"))) {
         Column { fill: width; gap: 4; padding: 6; background: surface
           Row { fill: width; gap: 8
             Text { text: entry.action == "import" ? "Импорт APK" : entry.action == "ci" ? "APK из CI" : entry.action == "local" ? "Локальная сборка" : entry.action == "check" ? "Проверка main" : entry.action == "sign" ? "Подпись APK" : entry.action == "download" ? "Скачивание релиза" : entry.action == "tested" ? "Приёмка APK" : entry.action == "draft" ? "Черновик релиза" : entry.action == "publish" ? "Публикация" : entry.action; font: sans; weight: 1; bold: true }

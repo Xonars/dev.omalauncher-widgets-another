@@ -97,7 +97,7 @@ def history_rows():
             rows.append(row)
         except (ValueError, KeyError, TypeError, OSError, OverflowError):
             continue
-    return {'rows': rows, 'count': len(rows), 'build_count': sum(x.get('action') in ('ci', 'local') for x in rows), 'error_count': sum(x.get('error') is True for x in rows)}
+    return {'rows': rows, 'count': len(rows), 'build_count': sum(x.get('action') in ('ci', 'local', 'import') for x in rows), 'error_count': sum(x.get('error') is True for x in rows)}
 
 def ci_preview(ref):
     # Display only; worker independently repeats authoritative checks.
