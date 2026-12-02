@@ -19,6 +19,10 @@ OUTPUT = HOME / "APK/OMA-Key"
 INBOX = HOME / "APK/OMA-Studio"
 STATE = ROOT / "status.json"
 LOCK = ROOT / "operation.lock"
+DEVKIT = ROOT / "devkit.py"
+JOBS = ROOT / "studio-jobs"
+STUDIO_PACKAGES = {"dev.oma.browser","dev.oma.phone","dev.oma.messages","dev.oma.assistant","dev.oma.themes","dev.oma.automation","dev.oma.notes","dev.oma.studio"}
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 MAX_APK = 512 * 1024 * 1024
 PACKAGE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+")
 RESERVED = {"dev.omalauncher", "dev.omalauncher.another"}
@@ -332,7 +336,7 @@ def inspect(raw):
 
 def output_status(data):
     data=dict(data)
-    data["backend_version"]="0.1.4"
+    data["backend_version"]="0.2.0"
     data["output_available"]=False
     if not data.get("ok") or not data.get("output"):
         return data
@@ -423,6 +427,65 @@ def import_android():
             written.append(str(target))
         return written
 
+def enable_devkit(source):
+    raw=source.encode("utf-8")
+    if len(raw)>100000:
+        raise ValueError("Недопустимый размер DevKit.")
+    compile(source,"devkit.py","exec")
+    if DEVKIT.is_symlink():
+        raise ValueError("Недопустимая ссылка DevKit.")
+    with tempfile.NamedTemporaryFile(dir=ROOT,delete=False) as handle:
+        temp=Path(handle.name)
+        try:
+            handle.write(raw)
+            handle.flush()
+            os.fsync(handle.fileno())
+            os.replace(temp,DEVKIT)
+        finally:
+            temp.unlink(missing_ok=True)
+    DEVKIT.chmod(0o600)
+    print("OMA DevKit включён. Ключи не изменены.",flush=True)
+
+def studio_deploy(job,name,sha):
+    if not UUID.fullmatch(job) or not DIGEST.fullmatch(sha):
+        raise ValueError("Недопустимое задание Studio.")
+    match=re.fullmatch(r"(dev\.oma\.[a-z]+)-([1-9][0-9]{0,18})-([a-f0-9]{8})-([0-9a-f-]{36})\.apk",name)
+    if not match or match[1] not in STUDIO_PACKAGES or not UUID.fullmatch(match[4]):
+        raise ValueError("Недопустимое имя кандидата.")
+    directory=private_dir(JOBS)
+    target=directory/(job+".json")
+    if os.path.lexists(target):
+        raise ValueError("Задание уже запускалось.")
+    def report(state):
+        atomic_json(target,dict(job=job,sha256=sha,package=match[1],code=int(match[2]),state=state))
+    report("signing")
+    try:
+        raw=INBOX/name
+        if raw.is_symlink() or INBOX.is_symlink():
+            raise ValueError("Недопустимая ссылка кандидата.")
+        source=source_apk(str(raw))
+        if source.parent!=INBOX.resolve() or file_digest(source)!=sha:
+            raise ValueError("APK изменился.")
+        data=inspect_apk(source,tools())
+        if data["package"]!=match[1] or data["code"]!=int(match[2]):
+            raise ValueError("Пакет или сборка изменились.")
+        _,key,_,expected=identity(data["package"])
+        if not key.is_file() or not expected:
+            raise ValueError("Сначала подпишите приложение в OMA Key постоянным ключом.")
+        signed=sign_recorded(str(source),sha)
+        print(signed["message"],flush=True)
+        report("installing")
+        try:
+            print(run_install(signed["operation"]),flush=True)
+        except (Exception,KeyboardInterrupt):
+            report("unknown" if "неизвестен" in str(read_json(STATE,{}).get("install_message","")).lower() else "install_failed")
+            raise
+        report("installed")
+    except (Exception,KeyboardInterrupt):
+        if read_json(target,{}).get("state")=="signing":
+            report("sign_failed")
+        raise
+
 def main():
     action = sys.argv[1]
     prepare()
@@ -437,7 +500,11 @@ def main():
             return
         with LOCK.open("a") as lock:
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-            if action=="import-android":
+            if action=="enable-devkit":
+                enable_devkit(sys.argv[2])
+            elif action=="studio-deploy":
+                studio_deploy(*sys.argv[2:])
+            elif action=="import-android":
                 for path in import_android():
                     print("Импортирован: "+path,flush=True)
             elif action in ("sign","sign-install"):
