@@ -1,5 +1,5 @@
 app "OMA · Key" {
-  meta { owl: 18; version: "0.1.2"; description: "Local APK signing with persistent per-app keys"; license: "MIT"; category: "dev" }
+  meta { owl: 18; version: "0.1.3"; description: "Local APK signing with persistent per-app keys"; license: "MIT"; category: "dev" }
   title: "OMA · Key"
   icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#241D2B"/><circle cx="32" cy="32" r="23" fill="#2C383E"/><path d="M32 10 51 18 48 39Q43 48 32 54 21 48 16 39L13 18Z" fill="#40595A" stroke="#D6B28B" stroke-width="1.5"/><circle cx="26" cy="27" r="7" fill="none" stroke="#F5D2A0" stroke-width="5"/><path d="m31 32 13 13m-4-4 4-4m-8 0 4-4" fill="none" stroke="#F5D2A0" stroke-width="4" stroke-linecap="round"/><circle cx="47" cy="16" r="2" fill="#D6B28B"/></svg>"""
   requires { pacman: ["python", "jdk25-openjdk"] }
@@ -450,7 +450,7 @@ def inspect(raw):
 
 def output_status(data):
     data=dict(data)
-    data["backend_version"]="0.1.2"
+    data["backend_version"]="0.1.3"
     data["output_available"]=False
     if not data.get("ok") or not data.get("output"):
         return data
@@ -495,6 +495,17 @@ def keys_status():
             rows.append(dict(package=path.name,certificate="",exists=False))
     return dict(keys=sorted(rows,key=lambda x:x["package"]))
 
+def sign_recorded(raw,sha):
+    # Caller holds the operation lock through signing and optional installation.
+    save(busy=True,ok=False,source=raw,source_sha=sha,message="Подпись в терминале…")
+    try:
+        data=sign(raw,sha)
+        atomic_json(STATE,data)
+        return data
+    except (Exception,KeyboardInterrupt) as exc:
+        save(ok=False,busy=False,source=raw,source_sha=sha,message="Подпись не завершена: "+str(exc))
+        raise
+
 def main():
     action = sys.argv[1]
     prepare()
@@ -509,17 +520,12 @@ def main():
             return
         with LOCK.open("a") as lock:
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-            if action=="sign":
-                save(busy=True,ok=False,source=sys.argv[2],source_sha=sys.argv[3],message="Подпись в терминале…")
-                try:
-                    data=sign(sys.argv[2],sys.argv[3])
-                    atomic_json(STATE,data)
-                    print(data["message"])
-                    print(data["output"])
-                except (Exception,KeyboardInterrupt) as exc:
-                    save(ok=False,busy=False,source=sys.argv[2],source_sha=sys.argv[3],message="Подпись не завершена: "+str(exc))
-                    print("Подпись не завершена: "+str(exc),flush=True)
-                    sys.exit(1)
+            if action in ("sign","sign-install"):
+                data=sign_recorded(sys.argv[2],sys.argv[3])
+                print(data["message"])
+                print(data["output"])
+                if action=="sign-install":
+                    print(run_install(data["operation"]))
             elif action=="install":
                 print(run_install(sys.argv[2]))
             else:
@@ -567,7 +573,7 @@ print("Запрос запущен. Подтвердите установку в
       if page == "APK" {
         OwlHeading { context: "OMA / APK"; label: "Подпись приложений" }
         Text { text: "Выберите APK из CI. Для каждого приложения используется один постоянный локальный ключ."; font: sans; fontSize: 14 }
-        Text { text: "OMA Key 0.1.2"; style: small; color: muted }
+        Text { text: "OMA Key 0.1.3"; style: small; color: muted }
         if doctor.ok != true { OwlFeedback { label: doctor.error ?? "Проверка Android SDK…"; tint: yellow } }
         if busy { OwlFeedback { label: result.install_state == "waiting" ? "Ожидается Android" : "Подпись в терминале…"; tint: accent } }
         Text { text: "Каталог APK"; style: small; color: muted }
@@ -576,6 +582,7 @@ print("Запрос запущен. Подтвердите установку в
           Box { weight: 1; onTap: { directory = "~/APK"; selected = ""; confirm = false; refresh() }; OwlAction { label: "APK"; role: "secondary" } }
           Box { weight: 1; onTap: { directory = "/sdcard/Download"; selected = ""; confirm = false; refresh() }; OwlAction { label: "Download"; role: "secondary" } }
         }
+        Box { onTap: { directory = "/sdcard/Download/OMA-Studio"; selected = ""; confirm = false; refresh() }; OwlAction { label: "OMA Studio · входящие APK"; role: "secondary" } }
         if listing.error != null { Text { text: listing.error; font: sans; color: muted } }
         for item in listing.files ?? [] {
           Column { fill: width; padding: 6; gap: 3; background: selected == item.path ? surface : background; onTap: { selected = item.path; confirm = false; refresh() }
@@ -602,8 +609,10 @@ print("Запрос запущен. Подтвердите установку в
               Text { text: "Подтвердите пакет и путь. Пароль вводится только в терминале. Исходный APK останется без изменений."; font: sans }
               Row { fill: width; gap: 6
                 Box { weight: 1; onTap: confirm = false; OwlAction { label: "Отмена"; role: "secondary" } }
-                Box { weight: 1; onTap: { confirm = false; terminal("python -c ${sh(keyHelper)} sign ${sh(details.path)} ${sh(details.sha)}", "OMA Key · подпись") }; OwlAction { label: "Подтвердить"; role: "primary" } }
+                Box { weight: 1; onTap: { confirm = false; terminal("python -c ${sh(keyHelper)} sign ${sh(details.path)} ${sh(details.sha)}", "OMA Key · подпись") }; OwlAction { label: "Только подпись"; role: "primary" } }
               }
+              Box { onTap: { confirm = false; terminal("python -c ${sh(keyHelper)} sign-install ${sh(details.path)} ${sh(details.sha)}", "OMA Key · подпись и установка") }; OwlAction { label: "Подписать и установить"; role: "primary" } }
+              Text { text: "Установка начнётся только после успешной проверки подписи. Подтвердите её в Android."; style: small; color: muted }
             }
           }
         }
