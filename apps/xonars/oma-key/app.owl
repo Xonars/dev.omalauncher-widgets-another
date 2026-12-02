@@ -565,12 +565,16 @@ def enable_devkit(source):
     DEVKIT.chmod(0o600)
     print("OMA DevKit включён. Ключи не изменены.",flush=True)
 
-def studio_deploy(job,name,sha):
+def studio_job(job,name,sha):
     if not UUID.fullmatch(job) or not DIGEST.fullmatch(sha):
         raise ValueError("Недопустимое задание Studio.")
     match=re.fullmatch(r"(dev\.oma\.[a-z]+)-([1-9][0-9]{0,18})-([a-f0-9]{8})-([0-9a-f-]{36})\.apk",name)
     if not match or match[1] not in STUDIO_PACKAGES or not UUID.fullmatch(match[4]):
         raise ValueError("Недопустимое имя кандидата.")
+    return match
+
+def studio_deploy(job,name,sha):
+    match=studio_job(job,name,sha)
     directory=private_dir(JOBS)
     target=directory/(job+".json")
     if os.path.lexists(target):
@@ -605,6 +609,18 @@ def studio_deploy(job,name,sha):
             report("sign_failed")
         raise
 
+def locked_studio_deploy(job,name,sha):
+    match=studio_job(job,name,sha)
+    with LOCK.open("a") as lock:
+        try:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:
+            target=private_dir(JOBS)/(job+".json")
+            if not os.path.lexists(target):
+                atomic_json(target,dict(job=job,sha256=sha,package=match[1],code=int(match[2]),state="busy"))
+            raise ValueError("OMA Key занят другой операцией.")
+        studio_deploy(job,name,sha)
+
 def main():
     action = sys.argv[1]
     prepare()
@@ -617,12 +633,13 @@ def main():
             else: data=dict(ok=True,sdk=str(tools()),keytool=str(keytool()))
             print(json.dumps(data,ensure_ascii=False))
             return
+        if action=="studio-deploy":
+            locked_studio_deploy(*sys.argv[2:])
+            return
         with LOCK.open("a") as lock:
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
             if action=="enable-devkit":
                 enable_devkit(sys.argv[2])
-            elif action=="studio-deploy":
-                studio_deploy(*sys.argv[2:])
             elif action=="import-android":
                 for path in import_android():
                     print("Импортирован: "+path,flush=True)
