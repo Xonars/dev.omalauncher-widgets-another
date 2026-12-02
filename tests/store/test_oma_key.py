@@ -174,3 +174,47 @@ class KeyTest(unittest.TestCase):
                         key.import_android()
             self.assertEqual(list(key.INBOX.iterdir()),[])
             self.assertEqual(outside.read_bytes(),b"fixture")
+
+    def test_devkit_activation_keeps_keys(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(key,"ROOT",Path(tmp)), patch.object(key,"DEVKIT",Path(tmp)/"devkit.py"):
+            marker=Path(tmp)/"signing.p12"
+            marker.write_bytes(b"existing")
+            key.enable_devkit("print('ok')")
+            self.assertEqual(key.DEVKIT.read_text(),"print('ok')")
+            self.assertEqual(marker.read_bytes(),b"existing")
+
+    def test_studio_deploy_rejects_bad_candidate(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(key,"JOBS",Path(tmp)/"jobs"):
+            for name in ("../file.apk","dev.omalauncher.another-1-aaaaaaaa-12345678-1234-1234-1234-123456789abc.apk"):
+                with self.assertRaises(ValueError):
+                    key.studio_deploy("12345678-1234-1234-1234-123456789abc",name,"a"*64)
+            self.assertFalse(key.JOBS.exists())
+
+    def test_studio_deploy_uses_pinned_key_and_reports_real_result(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            inbox=root/"inbox"
+            inbox.mkdir()
+            job="12345678-1234-1234-1234-123456789abc"
+            pkg="dev.oma.notes"
+            candidate=inbox/(pkg+"-1-aaaaaaaa-"+job+".apk")
+            candidate.write_bytes(b"fixture")
+            sha=key.file_digest(candidate)
+            signing=root/"signing.p12"
+            signing.write_bytes(b"existing")
+            with patch.object(key,"INBOX",inbox), patch.object(key,"JOBS",root/"jobs"), patch.object(key,"tools"), patch.object(key,"inspect_apk",return_value=dict(package=pkg,code=1)), patch.object(key,"identity",return_value=(root,signing,root/"identity.json","a"*64)), patch.object(key,"sign_recorded",return_value=dict(message="signed",operation="op")) as sign, patch.object(key,"run_install",return_value="installed") as install:
+                key.studio_deploy(job,candidate.name,sha)
+                sign.assert_called_once_with(str(candidate.resolve()),sha)
+                install.assert_called_once_with("op")
+                self.assertEqual(key.read_json(key.JOBS/(job+".json"),{})["state"],"installed")
+                with self.assertRaises(ValueError):
+                    key.studio_deploy(job,candidate.name,sha)
+                self.assertEqual(install.call_count,1)
+    def test_studio_busy_has_its_own_status(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(key,"JOBS",Path(tmp)/"jobs"), patch.object(key,"LOCK",Path(tmp)/"lock"):
+            job="12345678-1234-1234-1234-123456789abc"
+            name="dev.oma.notes-1-aaaaaaaa-"+job+".apk"
+            with patch.object(key.fcntl,"flock",side_effect=BlockingIOError):
+                with self.assertRaises(ValueError):
+                    key.locked_studio_deploy(job,name,"a"*64)
+            self.assertEqual(key.read_json(key.JOBS/(job+".json"),{})["state"],"busy")
