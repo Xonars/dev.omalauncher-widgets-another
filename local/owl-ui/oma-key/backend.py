@@ -331,7 +331,7 @@ def inspect(raw):
 
 def output_status(data):
     data=dict(data)
-    data["backend_version"]="0.1.2"
+    data["backend_version"]="0.1.3"
     data["output_available"]=False
     if not data.get("ok") or not data.get("output"):
         return data
@@ -376,6 +376,17 @@ def keys_status():
             rows.append(dict(package=path.name,certificate="",exists=False))
     return dict(keys=sorted(rows,key=lambda x:x["package"]))
 
+def sign_recorded(raw,sha):
+    # Caller holds the operation lock through signing and optional installation.
+    save(busy=True,ok=False,source=raw,source_sha=sha,message="Подпись в терминале…")
+    try:
+        data=sign(raw,sha)
+        atomic_json(STATE,data)
+        return data
+    except (Exception,KeyboardInterrupt) as exc:
+        save(ok=False,busy=False,source=raw,source_sha=sha,message="Подпись не завершена: "+str(exc))
+        raise
+
 def main():
     action = sys.argv[1]
     prepare()
@@ -390,17 +401,12 @@ def main():
             return
         with LOCK.open("a") as lock:
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-            if action=="sign":
-                save(busy=True,ok=False,source=sys.argv[2],source_sha=sys.argv[3],message="Подпись в терминале…")
-                try:
-                    data=sign(sys.argv[2],sys.argv[3])
-                    atomic_json(STATE,data)
-                    print(data["message"])
-                    print(data["output"])
-                except (Exception,KeyboardInterrupt) as exc:
-                    save(ok=False,busy=False,source=sys.argv[2],source_sha=sys.argv[3],message="Подпись не завершена: "+str(exc))
-                    print("Подпись не завершена: "+str(exc),flush=True)
-                    sys.exit(1)
+            if action in ("sign","sign-install"):
+                data=sign_recorded(sys.argv[2],sys.argv[3])
+                print(data["message"])
+                print(data["output"])
+                if action=="sign-install":
+                    print(run_install(data["operation"]))
             elif action=="install":
                 print(run_install(sys.argv[2]))
             else:
