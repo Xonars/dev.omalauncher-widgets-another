@@ -143,3 +143,34 @@ class KeyTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     key.run_install("old-op")
                 installer.assert_not_called()
+
+    def test_android_import_uses_picker_and_private_inbox(self):
+        import json
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as tmp, patch.object(key,"INBOX",Path(tmp)/"inbox"):
+            def pick(args,**kwargs):
+                self.assertEqual(args[:2],["/bin/omalauncher","pick"])
+                self.assertEqual(Path(args[2]).parent,key.INBOX)
+                selected=Path(args[2])/"from-studio.apk"
+                selected.write_bytes(b"fixture")
+                return SimpleNamespace(returncode=0,stdout=json.dumps([str(selected)]))
+            with patch.object(key.shutil,"which",return_value="/bin/omalauncher"), patch.object(key.subprocess,"run",side_effect=pick):
+                paths=key.import_android()
+            self.assertEqual(len(paths),1)
+            self.assertEqual(Path(paths[0]).parent,key.INBOX)
+            self.assertEqual(Path(paths[0]).read_bytes(),b"fixture")
+            self.assertEqual(list(key.INBOX.iterdir()),[Path(paths[0])])
+
+    def test_android_import_rejects_outside_and_cancel(self):
+        import json
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as tmp, patch.object(key,"INBOX",Path(tmp)/"inbox"):
+            outside=Path(tmp)/"outside.apk"
+            outside.write_bytes(b"fixture")
+            for reply in (SimpleNamespace(returncode=0,stdout=json.dumps([str(outside)])),
+                          SimpleNamespace(returncode=1,stdout="")):
+                with patch.object(key.shutil,"which",return_value="/bin/omalauncher"), patch.object(key.subprocess,"run",return_value=reply):
+                    with self.assertRaises(ValueError):
+                        key.import_android()
+            self.assertEqual(list(key.INBOX.iterdir()),[])
+            self.assertEqual(outside.read_bytes(),b"fixture")
