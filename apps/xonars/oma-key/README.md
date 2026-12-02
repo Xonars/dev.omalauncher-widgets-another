@@ -15,3 +15,7 @@ PRoot compatibility: publish regular APK/key files by same-filesystem rename rat
 
 ## 0.1.2
 Distinguish historical signing result from selected APK and current file availability. Show backend version and exact version/code of last result. Publish signed APK as a fresh regular byte copy; for Android handoff always create a fresh verified copy (the workaround already confirmed on the phone). Keys unchanged; missing APK does not create or reset a key. Physical device retest still required.
+
+## 0.1.3 — Studio inbox and combined deployment
+
+Select the Studio incoming APK folder (/sdcard/Download/OMA-Studio, create manually if needed) or any existing folder. Studio 0.2.0 can export directly there through Android's document picker if the folder is accessible in Linux. The preset does not imply provenance: all files still require inspection, explicit package/path confirmation, SHA-256 verification during staging, existing key and interactive terminal password. "Подписать и установить" keeps the signing operation lock through installation and calls the existing verified Android installer only after durable signed result is recorded. Android confirmation remains mandatory when requested. A failed install retains the signed APK and reports the failure; failed signing cannot install. Separate signing and installation remain available. No key changes, automatic signing of shared files, password storage or launcher support. Test on device before acceptance.
