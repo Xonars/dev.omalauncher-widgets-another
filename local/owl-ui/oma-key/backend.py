@@ -16,6 +16,7 @@ HOME = Path.home()
 ROOT = HOME / ".local/share/oma-key"
 KEYS = ROOT / "keys"
 OUTPUT = HOME / "APK/OMA-Key"
+INBOX = HOME / "APK/OMA-Studio"
 STATE = ROOT / "status.json"
 LOCK = ROOT / "operation.lock"
 MAX_APK = 512 * 1024 * 1024
@@ -331,7 +332,7 @@ def inspect(raw):
 
 def output_status(data):
     data=dict(data)
-    data["backend_version"]="0.1.3"
+    data["backend_version"]="0.1.4"
     data["output_available"]=False
     if not data.get("ok") or not data.get("output"):
         return data
@@ -387,6 +388,41 @@ def sign_recorded(raw,sha):
         save(ok=False,busy=False,source=raw,source_sha=sha,message="Подпись не завершена: "+str(exc))
         raise
 
+def import_android():
+    # The Android picker owns the SAF permission. Never treat /sdcard as a shared view.
+    bridge = shutil.which("omalauncher")
+    if not bridge:
+        raise ValueError("Не найден omalauncher. Откройте Linux в OMA Another.")
+    inbox = private_dir(INBOX)
+    with tempfile.TemporaryDirectory(prefix="pick-",dir=inbox) as tmp:
+        stage = Path(tmp).resolve()
+        result = subprocess.run([bridge,"pick",str(stage)],stdin=subprocess.DEVNULL,
+                                capture_output=True,text=True,timeout=140)
+        if result.returncode:
+            raise ValueError("Импорт отменён или не выполнен. Выберите APK в Android.")
+        try:
+            rows=json.loads(result.stdout)
+        except ValueError as exc:
+            raise ValueError("Непонятный ответ файлового моста.") from exc
+        if not isinstance(rows,list) or not 1<=len(rows)<=16 or not all(isinstance(x,str) for x in rows):
+            raise ValueError("Выберите от одного до 16 APK.")
+        sources=[]
+        for item in rows:
+            raw=Path(item)
+            if raw.is_symlink() or raw.parent.resolve()!=stage:
+                raise ValueError("Недопустимый путь из файлового моста.")
+            source=source_apk(str(raw))
+            if source.parent!=stage or source in sources:
+                raise ValueError("Недопустимый или повторный APK.")
+            sources.append(source)
+        # Import is not provenance verification, signing or installation.
+        written=[]
+        for source in sources:
+            target=inbox/(source.stem[:100]+"-"+uuid.uuid4().hex[:8]+".apk")
+            copy_regular(source,target,file_digest(source))
+            written.append(str(target))
+        return written
+
 def main():
     action = sys.argv[1]
     prepare()
@@ -401,7 +437,10 @@ def main():
             return
         with LOCK.open("a") as lock:
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-            if action in ("sign","sign-install"):
+            if action=="import-android":
+                for path in import_android():
+                    print("Импортирован: "+path,flush=True)
+            elif action in ("sign","sign-install"):
                 data=sign_recorded(sys.argv[2],sys.argv[3])
                 print(data["message"])
                 print(data["output"])
