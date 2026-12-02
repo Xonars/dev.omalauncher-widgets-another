@@ -174,3 +174,18 @@ class KeyTest(unittest.TestCase):
                         key.import_android()
             self.assertEqual(list(key.INBOX.iterdir()),[])
             self.assertEqual(outside.read_bytes(),b"fixture")
+
+    def test_devkit_activation_keeps_keys(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(key,"ROOT",Path(tmp)), patch.object(key,"DEVKIT",Path(tmp)/"devkit.py"):
+            marker=Path(tmp)/"signing.p12"
+            marker.write_bytes(b"existing")
+            key.enable_devkit("print('ok')")
+            self.assertEqual(key.DEVKIT.read_text(),"print('ok')")
+            self.assertEqual(marker.read_bytes(),b"existing")
+
+    def test_studio_deploy_rejects_bad_candidate(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(key,"JOBS",Path(tmp)/"jobs"):
+            for name in ("../file.apk","dev.omalauncher.another-1-aaaaaaaa-12345678-1234-1234-1234-123456789abc.apk"):
+                with self.assertRaises(ValueError):
+                    key.studio_deploy("12345678-1234-1234-1234-123456789abc",name,"a"*64)
+            self.assertFalse(key.JOBS.exists())
