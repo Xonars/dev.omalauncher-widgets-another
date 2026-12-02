@@ -117,3 +117,29 @@ class KeyTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 key.copy_regular(source,failed,"0"*64)
             self.assertFalse(failed.exists())
+
+    def test_sign_recorded_preserves_result_before_install(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(key,"STATE",Path(tmp)/"status.json"):
+            result=dict(ok=True,busy=False,operation="new-op",output="/tmp/signed.apk",sha="a"*64)
+            with patch.object(key,"sign",return_value=result):
+                self.assertEqual(key.sign_recorded("source.apk","b"*64),result)
+            self.assertEqual(key.read_json(key.STATE,{}),result)
+            with patch.object(key,"install",side_effect=ValueError("rejected by user")):
+                with self.assertRaises(ValueError):
+                    key.run_install(result["operation"])
+            current=key.read_json(key.STATE,{})
+            self.assertTrue(current["ok"])
+            self.assertEqual(current["install_state"],"failed")
+            self.assertEqual(current["operation"],"new-op")
+
+    def test_sign_failure_has_no_installable_result(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(key,"STATE",Path(tmp)/"status.json"):
+            with patch.object(key,"sign",side_effect=ValueError("wrong password")):
+                with self.assertRaises(ValueError):
+                    key.sign_recorded("source.apk","a"*64)
+            self.assertFalse(key.read_json(key.STATE,{})["ok"])
+            self.assertFalse(key.read_json(key.STATE,{})["busy"])
+            with patch.object(key,"install") as installer:
+                with self.assertRaises(ValueError):
+                    key.run_install("old-op")
+                installer.assert_not_called()
