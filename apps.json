@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "generated": "2026-12-03T09:57:38.978121377Z",
+  "generated": "2026-12-03T11:10:21.495290390Z",
   "apps": [
     {
       "id": "xonars/apk-maker-app", "name": "APK Maker", "author": "xonars", "version": "3.0.3",

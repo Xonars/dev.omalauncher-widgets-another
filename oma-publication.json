@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "sourceCommit": "719d055242311f1690d69b7d1c8ba4637b200b05",
+  "sourceCommit": "d8885e83a73fca61591d42fbdc93a452ba590265",
   "counts": {
     "widgets": 25,
     "apps": 41,
@@ -160,9 +160,9 @@
     "apps/xonars/telegram/README.md": "d5c59d7e7468a3722b8782a657016a7e42acdd86d9430d50e442b4ca98460177",
     "apps/xonars/telegram/app.owl": "3694a84cdfd67bfb2238d1623da65854d75619782fda15cf4bbc4a1c5b952182",
     "apps/xonars/telegram/preview.png": "81157c75080f51b83dc40c6e120fc06b3f76b436fe3f39cf7fb761de67e902de",
-    "apps.json": "8839752b38c779b4e775e302115e05754af2cec49c6190a8c716153c0643cd38",
-    "faces.json": "9e6475bf66851e0d0334abd3ce749464fdef0b2927405170d256a07d3db26af5",
-    "index.json": "e410c301fe1c906b8a8203ffcd405baed7d2659511720777931aefc2243feb07",
+    "apps.json": "6f21e39e97f487f841dc5140dbcd5d066f16cd037fd425cbdeef17bc94ad6071",
+    "faces.json": "d6a5076cff2e59acf7a6ed874cf1272b312303dd1d5c70d27bb70d5e4436758c",
+    "index.json": "c45a885d2e3044c0fab01abf97f8a01030a0891dd149ef6e5c84aa96a98d9655",
     "resources/08766a9fe9c556752882ca49543195ed7c42a0cda741667c819a0b57af8e6c48.zip": "08766a9fe9c556752882ca49543195ed7c42a0cda741667c819a0b57af8e6c48",
     "resources/104a9bb18b1c79144c8628427db0014cbafe2ecfc7988ace473e7a0c5ac71127.zip": "104a9bb18b1c79144c8628427db0014cbafe2ecfc7988ace473e7a0c5ac71127",
     "resources/12c242959362dcabdb8fdf8dfba07fafce0a34dec9b01b73ad6ff9c4c941a6f2.zip": "12c242959362dcabdb8fdf8dfba07fafce0a34dec9b01b73ad6ff9c4c941a6f2",
