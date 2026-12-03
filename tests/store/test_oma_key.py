@@ -183,6 +183,14 @@ class KeyTest(unittest.TestCase):
             self.assertEqual(key.DEVKIT.read_text(),"print('ok')")
             self.assertEqual(marker.read_bytes(),b"existing")
 
+    def test_store_studio_candidate_allowlist(self):
+        job="12345678-1234-1234-1234-123456789abc"
+        name="dev.oma.store-2-aaaaaaaa-"+job+".apk"
+        self.assertEqual(key.studio_job(job,name,"a"*64)[1],"dev.oma.store")
+        for pkg in ("dev.oma.other","dev.oma.storefake","dev.omalauncher.another"):
+            with self.assertRaises(ValueError):
+                key.studio_job(job,pkg+"-2-aaaaaaaa-"+job+".apk","a"*64)
+
     def test_studio_deploy_rejects_bad_candidate(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(key,"JOBS",Path(tmp)/"jobs"):
             for name in ("../file.apk","dev.omalauncher.another-1-aaaaaaaa-12345678-1234-1234-1234-123456789abc.apk"):

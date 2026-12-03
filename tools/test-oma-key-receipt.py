@@ -28,7 +28,7 @@ class ReceiptTest(unittest.TestCase):
                 jobs = root / "jobs"
                 pinned = root / "signing.p12"
                 pinned.write_bytes(b"fixture")
-                pkg = "dev.oma.notes"
+                pkg = "dev.oma.store"
                 job = "00000000-0000-4000-8000-000000000001"
                 name = pkg + "-1-aaaaaaaa-" + job + ".apk"
                 (inbox / name).write_bytes(b"source")
