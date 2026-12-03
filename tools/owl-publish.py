@@ -138,12 +138,12 @@ def publish(commit, site, manifest):
         staged("add", "-f", "--", ".")
         tree = staged("write-tree")
         # Confirm actual staged file list. No repository sources, credentials or .git are added.
-        entries = staged("ls-files", "--stage", "-z").split("\\0")
+        entries = staged("ls-files", "--stage", "-z").split("\0")
         expected = dict(manifest["files"])
         expected["oma-publication.json"] = sha256(site/"oma-publication.json")
         seen = set()
         for entry in filter(None, entries):
-            info, path = entry.split("\\t", 1)
+            info, path = entry.split("\t", 1)
             mode, blob, stage = info.split()
             if mode not in ("100644", "100755") or stage != "0" or path not in expected or path in seen:
                 raise ValueError("Unexpected publication index entry")
