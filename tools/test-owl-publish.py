@@ -79,6 +79,18 @@ class PublishTest(unittest.TestCase):
             self.invoke()
         self.assertEqual(self.git("ls-remote","--refs","origin","refs/heads/gh-pages"),"")
 
+    def test_explicit_expected_commit_is_checked_before_build_or_push(self):
+        import sys
+        args = ["owl-publish.py", "publish", "--confirm", "--output", str(self.site/"new"),
+                "--expected-commit", "a"*40]
+        with patch.object(sys, "argv", args), patch.object(publisher, "git", return_value="false"), \
+             patch.object(publisher, "resolve", return_value=self.commit), \
+             patch.object(publisher, "build_site") as build, patch.object(publisher, "publish") as publish:
+            with self.assertRaisesRegex(ValueError, "Selected source commit changed"):
+                publisher.main()
+            build.assert_not_called()
+            publish.assert_not_called()
+
     def test_remote_main_changed_blocks_publication(self):
         (self.repo/"README.md").write_text("new main")
         self.git("commit","-am","main advanced")
