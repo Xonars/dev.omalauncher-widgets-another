@@ -138,8 +138,21 @@ def publish(commit, site, manifest):
         staged("add", "-f", "--", ".")
         tree = staged("write-tree")
         # Confirm actual staged file list. No repository sources, credentials or .git are added.
-        paths = set(staged("ls-files").splitlines())
-        if paths != set(manifest["files"]) | {"oma-publication.json"}:
+        entries = staged("ls-files", "--stage", "-z").split("\\0")
+        expected = dict(manifest["files"])
+        expected["oma-publication.json"] = sha256(site/"oma-publication.json")
+        seen = set()
+        for entry in filter(None, entries):
+            info, path = entry.split("\\t", 1)
+            mode, blob, stage = info.split()
+            if mode not in ("100644", "100755") or stage != "0" or path not in expected or path in seen:
+                raise ValueError("Unexpected publication index entry")
+            with subprocess.Popen(["git", "--git-dir="+gitdir, "cat-file", "blob", blob], stdout=subprocess.PIPE) as process:
+                digest = hashlib.file_digest(process.stdout, "sha256").hexdigest()
+                if process.wait() != 0 or digest != expected[path]:
+                    raise ValueError("Staged content differs from verified site: "+path)
+            seen.add(path)
+        if seen != set(expected):
             raise ValueError("Unexpected publication files")
         args = ["commit-tree", tree, "-m", "OWL store from "+commit]
         if parent:
