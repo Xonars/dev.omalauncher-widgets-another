@@ -17,6 +17,34 @@ PAGES = "refs/heads/gh-pages"
 SITE_ITEMS = ("index.json", "faces.json", "apps.json", "widgets", "faces", "apps",
               "w", "resources", "store-collection.json")
 COMMIT = re.compile(r"[0-9a-f]{40}")
+CONTROL = None
+
+
+class Cancelled(RuntimeError):
+    pass
+
+
+def progress(stage, final=False):
+    """Cancellation and irreversible completion compete for a single atomic directory."""
+    if CONTROL is None:
+        return
+    gate = CONTROL/"decision"
+    if final:
+        try:
+            gate.mkdir()
+        except FileExistsError as exc:
+            raise Cancelled("Cancelled before irreversible step") from exc
+    elif gate.exists():
+        raise Cancelled("Cancelled at stage boundary")
+    with tempfile.NamedTemporaryFile(mode="w", dir=CONTROL, delete=False) as handle:
+        temp = Path(handle.name)
+        try:
+            json.dump(dict(stage=stage), handle)
+            handle.flush()
+            os.replace(temp, CONTROL/"progress.json")
+        finally:
+            temp.unlink(missing_ok=True)
+
 
 
 def run(args, cwd=ROOT, capture=False, env=None):
@@ -79,6 +107,7 @@ def verify_previews(work):
 
 
 def build_site(commit, output):
+    progress("checkout")
     if output.exists() or output.is_symlink():
         raise ValueError("Output already exists; choose a fresh directory")
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -88,15 +117,21 @@ def build_site(commit, output):
         run(["git", "worktree", "add", "--detach", work, commit])
         try:
             py = sys.executable
+            progress("resources")
             run([py, "tools/repack-ghost-letters.py"], cwd=work)
+            progress("tests")
             run([py, "-m", "unittest", "discover", "-s", "tests/store", "-v"], cwd=work)
             run([py, "tools/test-oma-key-receipt.py"], cwd=work)
             run([py, "tools/verify-local-store.py"], cwd=work)
+            progress("compile")
             for flags in ([], ["--faces"], ["--apps"]):
+                progress("compile")
                 run(["java", "-jar", "tools/owl.jar", "index", ".", *flags], cwd=work)
+            progress("verify")
             run([py, "tools/verify-local-store.py", "--catalogs"], cwd=work)
             counts = verify_previews(work)
             (work/"faces").mkdir(exist_ok=True)
+            progress("export")
             site.mkdir()
             for item in SITE_ITEMS:
                 source = work/item
@@ -114,6 +149,7 @@ def build_site(commit, output):
             (site/"oma-publication.json").write_text(json.dumps(manifest, indent=2)+"\n")
             if output.exists() or output.is_symlink():
                 raise ValueError("Output appeared while building")
+            progress("export")
             site.rename(output)
             return manifest
         finally:
@@ -121,6 +157,7 @@ def build_site(commit, output):
 
 
 def publish(commit, site, manifest):
+    progress("prepare_push")
     # Rebuild is performed by this invocation, and only the generated site enters the index.
     if remote_ref("refs/heads/main") != commit:
         raise ValueError("Remote main changed; fetch and rebuild")
@@ -160,18 +197,26 @@ def publish(commit, site, manifest):
         revision = staged(*args)
         if remote_ref("refs/heads/main") != commit or remote_ref(PAGES) != parent:
             raise ValueError("Remote refs changed; retry")
+        progress("push", final=True)
         run(["git", "push", "origin", revision+":"+PAGES])
         print("Published static site branch:", revision)
 
 
 def main():
+    global CONTROL
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("build","publish"))
     parser.add_argument("--ref", default=MAIN, help="Local Git ref (build only)")
     parser.add_argument("--output", required=True, type=Path, help="New directory for static site")
     parser.add_argument("--confirm", action="store_true", help="Explicit consent to push gh-pages")
     parser.add_argument("--expected-commit", help="Require the exact approved source commit")
+    parser.add_argument("--control-dir", type=Path, help="Existing private Studio operation directory")
     args = parser.parse_args()
+    CONTROL = args.control_dir
+    if CONTROL is not None:
+        if not CONTROL.is_absolute() or CONTROL.resolve() != CONTROL or not CONTROL.is_dir():
+            parser.error("Invalid Studio control directory")
+    progress("preflight")
     output = args.output.expanduser().absolute()
     if ROOT == output or ROOT in output.parents or output.resolve() != output:
         parser.error("Output must be outside the source checkout, without symlink components")
@@ -191,12 +236,17 @@ def main():
     print(json.dumps({"sourceCommit":commit, "counts":manifest["counts"], "site":str(output)}, indent=2))
     if args.action == "publish":
         publish(commit, output, manifest)
+    else:
+        progress("finish", final=True)
     return 0
 
 
 if __name__ == "__main__":
     try:
         sys.exit(main())
+    except Cancelled as exc:
+        print("OMA OWL Publish:", exc, file=sys.stderr)
+        sys.exit(130)
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         print("OMA OWL Publish:", exc, file=sys.stderr)
         sys.exit(1)

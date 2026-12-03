@@ -59,3 +59,19 @@ does not alter GitHub Pages settings and does not provide Studio UI yet.
 - Studio OWL source manager and local build/verification UI.
 - Explicit publication target configuration and receipt/history.
 - Independent HTTPS hosting/local repository support and signed catalog metadata.
+
+
+## Managed Studio operation protocol
+
+The optional `--control-dir` points to a new private per-operation directory
+created by the installed Studio adapter. The publisher atomically replaces
+`progress.json` at real stage boundaries (preflight, checkout, resources,
+tests, compile, verify, export, prepare_push, push, finish). A single
+`decision` directory is claimed atomically by cancellation or the publisher
+before the final completion/push gate. An existing cancellation decision
+stops the publisher at the next boundary with exit code 130. The publisher
+does not kill subprocesses during a step, and cancellation is not allowed
+after its push gate. The manual CLI without this optional argument is
+unchanged. Run `python3 tools/test-owl-publish.py` for the local Git fixtures.
+The exact-commit check and all existing catalog/blob verification remain
+in force.

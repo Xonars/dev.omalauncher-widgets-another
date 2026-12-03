@@ -91,6 +91,39 @@ class PublishTest(unittest.TestCase):
             build.assert_not_called()
             publish.assert_not_called()
 
+    def test_stage_reporting_and_cancellation_gate(self):
+        control = self.site/"control"
+        control.mkdir()
+        with patch.object(publisher,"CONTROL",control):
+            publisher.progress("tests")
+            self.assertEqual(json.loads((control/"progress.json").read_text())["stage"],"tests")
+            (control/"decision").mkdir()
+            with self.assertRaises(publisher.Cancelled):
+                publisher.progress("compile")
+            with self.assertRaises(publisher.Cancelled):
+                publisher.progress("push",final=True)
+        self.assertEqual(self.git("ls-remote","--refs","origin","refs/heads/gh-pages"),"")
+
+    def test_push_boundary_closes_cancellation(self):
+        control = self.site/"control"
+        control.mkdir()
+        with patch.object(publisher,"CONTROL",control):
+            publisher.progress("prepare_push")
+            publisher.progress("push",final=True)
+            self.assertEqual(json.loads((control/"progress.json").read_text())["stage"],"push")
+            with self.assertRaises(FileExistsError):
+                (control/"decision").mkdir()
+
+    def test_cancelled_publication_never_pushes(self):
+        # The publication function checks the decision before starting remote work.
+        control = self.site/"control"
+        control.mkdir()
+        (control/"decision").mkdir()
+        with patch.object(publisher,"CONTROL",control):
+            with self.assertRaises(publisher.Cancelled):
+                self.invoke()
+        self.assertEqual(self.git("ls-remote","--refs","origin","refs/heads/gh-pages"),"")
+
     def test_remote_main_changed_blocks_publication(self):
         (self.repo/"README.md").write_text("new main")
         self.git("commit","-am","main advanced")
