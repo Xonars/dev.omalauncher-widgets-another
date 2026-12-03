@@ -179,6 +179,8 @@ def main():
             parser.error("Publish requires --confirm and the default fetched origin/main")
     elif args.confirm:
         parser.error("--confirm applies only to publish")
+    if git("rev-parse", "--is-shallow-repository") != "false":
+        raise ValueError("Full Git history required; run git fetch --unshallow origin")
     commit = resolve(args.ref)
     if args.action == "publish" and remote_ref("refs/heads/main") != commit:
         raise ValueError("Fetch current origin/main before publishing")
