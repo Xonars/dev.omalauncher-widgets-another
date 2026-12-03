@@ -26,3 +26,7 @@ On Android 11+ the launcher /sdcard bind only shows its own files. Studio export
 
 ## 0.2.0 — opt-in DevKit
 The explicit Enable OMA DevKit action installs the same OWL backend into ~/.local/share/oma-key/devkit.py, with no network, new key or password storage. studio-deploy accepts only a launcher-generated UUID, an exact ecosystem intake filename, and its SHA-256, under the existing operation lock. It requires a pinned existing key (first signing still uses Key UI), validates APK metadata and digest, runs the existing sign/install operations, and writes minimal job-scoped states. No key material, password or raw terminal messages in job status. This is not a security boundary against other Linux programs running as the same user. The launcher/client integration is separate.
+
+## 0.2.1
+
+Studio jobs retain the verified signed APK SHA-256, pinned certificate digest and canonical output filename after signing, including installation failure. The original source SHA-256, package, code and deployment UUID remain bound to the same report. Update the OWL app and explicitly enable DevKit again to install the new helper. No key creation or rotation changes, no passwords or key paths in the receipt. Run `python3 tools/test-oma-key-receipt.py` and `python3 tools/repack-oma-key.py --check` locally; device validation remains required.
