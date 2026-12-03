@@ -30,3 +30,7 @@ The explicit Enable OMA DevKit action installs the same OWL backend into ~/.loca
 ## 0.2.1
 
 Studio jobs retain the verified signed APK SHA-256, pinned certificate digest and canonical output filename after signing, including installation failure. The original source SHA-256, package, code and deployment UUID remain bound to the same report. Update the OWL app and explicitly enable DevKit again to install the new helper. No key creation or rotation changes, no passwords or key paths in the receipt. Run `python3 tools/test-oma-key-receipt.py` and `python3 tools/repack-oma-key.py --check` locally; device validation remains required.
+
+## 0.2.2
+
+Add `dev.oma.store` to the explicit Studio DevKit package allowlist. Manual first signing remains required; no changes to keys, passwords, trust or receipt checks. Update OWL app and explicitly Enable OMA DevKit again to replace the installed helper. Test existing-key update of Store 0.1.1 from Studio; regression tests cover Store receipt and reject unknown packages.

@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "generated": "2026-12-03T12:34:01.323099934Z",
+  "generated": "2026-12-03T18:41:13.298130490Z",
   "apps": [
     {
       "id": "xonars/apk-maker-app", "name": "APK Maker", "author": "xonars", "version": "3.0.3",
@@ -163,9 +163,9 @@
       "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#241D2B\"/><circle cx=\"32\" cy=\"32\" r=\"23\" fill=\"#3B323D\"/><path d=\"M10 17q12-4 22 3 10-7 22-3v32q-12-4-22 3-10-7-22-3z\" fill=\"#C3977B\"/><path d=\"M12 13q12-3 20 4 8-7 20-4v32q-12-3-20 4-8-7-20-4z\" fill=\"#F2D4AA\"/><path d=\"M32 17v32\" stroke=\"#A77A68\" stroke-width=\"2\"/><rect x=\"16\" y=\"20\" width=\"12\" height=\"12\" rx=\"1\" fill=\"#9AAEA2\"/><path d=\"m17 30 4-5 6 5z\" fill=\"#526E69\"/><path d=\"M16 36h12m9-15h11m-11 6h11m-11 6h8m-8 6h11\" stroke=\"#85605D\" stroke-width=\"2.5\" stroke-linecap=\"round\"/></svg>"
     },
     {
-      "id": "xonars/oma-key", "name": "OMA · Key", "author": "xonars", "version": "0.2.1",
+      "id": "xonars/oma-key", "name": "OMA · Key", "author": "xonars", "version": "0.2.2",
       "description": "Local APK signing with persistent per-app keys", "license": "MIT",
-      "path": "apps/xonars/oma-key/app.owl", "sha256": "444b363e2310402bec090eb7a65890b6b13d25496bc285df0d3e621a5b44162e",
+      "path": "apps/xonars/oma-key/app.owl", "sha256": "4ade792d0350f2f1b9a91e14e94cf3baa5f5c18e4d26d90eeb06dfc45e19320f",
       "size": null,
       "requires": {"pacman": ["python", "jdk25-openjdk"]},
       "commands": ["python -c ‹value› list ‹value›", "python -c ‹value› inspect ‹value›", "python -c ‹value› status", "python -c ‹value› keys", "python -c ‹value› doctor", "python -c ‹value› enable-devkit ‹value›", "python -c ‹value› import-android", "python -c ‹value› sign ‹value› ‹value›", "python -c ‹value› sign-install ‹value› ‹value›", "python -c ‹value› ‹value› ‹value›"],
