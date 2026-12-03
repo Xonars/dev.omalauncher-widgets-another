@@ -336,7 +336,7 @@ def inspect(raw):
 
 def output_status(data):
     data=dict(data)
-    data["backend_version"]="0.2.0"
+    data["backend_version"]="0.2.1"
     data["output_available"]=False
     if not data.get("ok") or not data.get("output"):
         return data
@@ -460,8 +460,9 @@ def studio_deploy(job,name,sha):
     target=directory/(job+".json")
     if os.path.lexists(target):
         raise ValueError("Задание уже запускалось.")
+    receipt = {}
     def report(state):
-        atomic_json(target,dict(job=job,sha256=sha,package=match[1],code=int(match[2]),state=state))
+        atomic_json(target,dict(job=job,sha256=sha,package=match[1],code=int(match[2]),state=state, **receipt))
     report("signing")
     try:
         raw=INBOX/name
@@ -477,6 +478,9 @@ def studio_deploy(job,name,sha):
         if not key.is_file() or not expected:
             raise ValueError("Сначала подпишите приложение в OMA Key постоянным ключом.")
         signed=sign_recorded(str(source),sha)
+        # sign() has checked the durable output bytes and the pinned certificate.
+        receipt.update(signedSha256=signed["sha"],certificateSha256=signed["signer"],
+                       signedFilename=Path(signed["output"]).name)
         print(signed["message"],flush=True)
         report("installing")
         try:
