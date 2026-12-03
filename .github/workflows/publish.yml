@@ -3,9 +3,9 @@ name: publish
 # Builds index.json from the reviewed widgets on main, faces.json from the faces and apps.json from
 # the apps, and publishes the store to GitHub Pages. Faces and apps have catalogs of their own so
 # launchers from before them never see one.
+# Normal publication is local via tools/owl-publish.py and gh-pages.
+# Emergency manual fallback: switch Pages source to GitHub Actions before dispatch.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
