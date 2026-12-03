@@ -170,6 +170,7 @@ def main():
     parser.add_argument("--ref", default=MAIN, help="Local Git ref (build only)")
     parser.add_argument("--output", required=True, type=Path, help="New directory for static site")
     parser.add_argument("--confirm", action="store_true", help="Explicit consent to push gh-pages")
+    parser.add_argument("--expected-commit", help="Require the exact approved source commit")
     args = parser.parse_args()
     output = args.output.expanduser().absolute()
     if ROOT == output or ROOT in output.parents or output.resolve() != output:
@@ -182,6 +183,8 @@ def main():
     if git("rev-parse", "--is-shallow-repository") != "false":
         raise ValueError("Full Git history required; run git fetch --unshallow origin")
     commit = resolve(args.ref)
+    if args.expected_commit is not None and (not COMMIT.fullmatch(args.expected_commit) or args.expected_commit != commit):
+        raise ValueError("Selected source commit changed; refresh and confirm again")
     if args.action == "publish" and remote_ref("refs/heads/main") != commit:
         raise ValueError("Fetch current origin/main before publishing")
     manifest = build_site(commit, output)
