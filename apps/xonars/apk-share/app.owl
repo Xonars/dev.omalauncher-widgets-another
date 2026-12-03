@@ -1,0 +1,138 @@
+app "APK Share" {
+  // Fixed SHA-256 resource package; installed only inside this entry's private directory.
+  let storeBootstrap = """
+# Template embedded in store OWL. Packages are fixed and SHA-256 verified.
+import fcntl
+import hashlib
+import io
+import os
+from pathlib import Path, PurePosixPath
+import tempfile
+import urllib.request
+import zipfile
+
+
+def install(url, digest, entry):
+    if not entry or any(c not in "abcdefghijklmnopqrstuvwxyz0123456789-" for c in entry):
+        raise ValueError("Invalid store entry")
+    root = Path.home() / '.local/share/omalauncher-store' / entry
+    if any(p.is_symlink() for p in [root, *root.parents]):
+        raise ValueError('Symlink in resource destination')
+    root.mkdir(parents=True, exist_ok=True)
+    with (root / '.install.lock').open('w') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        marker = root / '.installed'
+        if marker.exists() and marker.read_text() == digest:
+            return
+        with urllib.request.urlopen(url, timeout=60) as response:
+            payload = response.read(32 * 1024 * 1024 + 1)
+        if len(payload) > 32 * 1024 * 1024 or hashlib.sha256(payload).hexdigest() != digest:
+            raise ValueError('Store resource SHA-256 mismatch')
+        with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+            members = archive.infolist()
+            if sum(x.file_size for x in members) > 128 * 1024 * 1024:
+                raise ValueError('Store resource package too large')
+            for info in members:
+                path = PurePosixPath(info.filename)
+                if path.is_absolute() or '..' in path.parts or not path.parts or path.parts[0] not in ('widgets', 'support'):
+                    raise ValueError('Invalid store resource path')
+                target = root.joinpath(*path.parts)
+                # No symlinks in the destination chain or package extraction.
+                if any(p.is_symlink() for p in [target, *target.parents]):
+                    raise ValueError('Symlink in resource destination')
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as output:
+                    output.write(archive.read(info))
+                    temporary = Path(output.name)
+                os.replace(temporary, target)
+        marker.write_text(digest)
+
+install('https://xonars.github.io/dev.omalauncher-widgets-another/resources/132485d88422723fbd32dad1bfda5dbcef37462240a714f22e86e4ef18010809.zip', '132485d88422723fbd32dad1bfda5dbcef37462240a714f22e86e4ef18010809', 'xonars-apk-share')
+"""
+  let storeInstall = "python -c ${sh(storeBootstrap)}"
+
+  title: "APK Share"
+  icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#241D2B"/><circle cx="32" cy="32" r="23" fill="#303D42"/><path d="m10 23 17-10 17 10v19L27 52 10 42z" fill="#C39775"/><path d="m10 23 17 10 17-10-17-10z" fill="#F0D2A5"/><path d="M27 33v19l17-10V23z" fill="#A87660"/><path d="m20 17 17 10v8l-6 4v-8L14 21z" fill="#F7E0B6"/><circle cx="47" cy="39" r="11" fill="#58746C"/><path d="M41 39h11m-5-5 5 5-5 5" fill="none" stroke="#F5DFB7" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>"""
+  meta { owl: 8; description: "Install local APK files directly on Android; optional APK-only HTTP sharing. · ресурсы при первом запуске"; version: "2.0.2"; license: "MIT"; category: "dev" }
+  requires { pacman: ["python", "python"] }
+  state directory = "~/APK" persist
+  state bindAddress = "127.0.0.1" persist
+  state operation = ""
+  source server = cmd("python -c ${sh(storeBootstrap)} && python ~/.local/share/omalauncher-store/xonars-apk-share/widgets/apk-share/backend.py status --directory ${sh(directory)}") every 2s json timeout 30s
+  source listing = cmd("python -c ${sh(storeBootstrap)} && python ~/.local/share/omalauncher-store/xonars-apk-share/widgets/apk-share/backend.py list --directory ${sh(directory)}") every 60s json timeout 30s
+  let address = server.url ?? "http://127.0.0.1:8765/"
+  let running = server.status == "Running"
+  let statusColor = running ? green : server.status == "Error" ? red : muted
+
+  component Rule() {
+    Spacer { height: 1; fill: width; background: alpha(muted, 0.25) }
+  }
+  component Heading(label) {
+    Text { text: label; style: label; color: accent }
+  }
+  component Controls() {
+    Row {
+      gap: 6
+      wrap: true
+      Button { text: "Start"; onTap: { operation = run("python -c ${sh(storeBootstrap)} && python ~/.local/share/omalauncher-store/xonars-apk-share/widgets/apk-share/backend.py start --directory ${sh(directory)} --bind ${sh(bindAddress)}"); refresh() } }
+      Button { text: "Stop"; color: muted; onTap: { operation = run("python -c ${sh(storeBootstrap)} && python ~/.local/share/omalauncher-store/xonars-apk-share/widgets/apk-share/backend.py stop"); refresh() } }
+      Button { text: "Refresh"; color: muted; onTap: refresh() }
+      Button { text: "Copy URL"; color: accent; onTap: copy(address) }
+    }
+  }
+  component FileList(limit = 4, details = true) {
+    Column {
+      gap: 10
+      if len(listing.files ?? []) == 0 {
+        Text { text: listing.error != "" && listing.error != null ? listing.error : "APK не найдены · укажите каталог"; style: small; color: muted }
+      }
+      for apk in take(listing.files ?? [], limit) {
+        Column {
+          gap: 3
+          Text { text: apk.name; style: body; color: foreground; maxLines: 1 }
+          Text { text: "${fmtBytes(apk.size)} · ${fmtTime(apk.mtime, "dd MMM yyyy HH:mm")}"; style: small; color: muted; maxLines: 1 }
+          if details {
+            Text { text: apk.path; style: small; color: muted; maxLines: 1 }
+          }
+          Row {
+            gap: 6
+            wrap: true
+            if running && listing.directory == server.directory {
+              Button { text: "Download"; onTap: url(address + sub(apk.url, 1, len(apk.url))) }
+            }
+            Button { text: "Install"; onTap: run("omalauncher-install ${sh(apk.full_path)} 'APK Share'") }
+          }
+          Rule { }
+        }
+      }
+    }
+  }
+    Column {
+      fill: true
+      padding: 12
+      scroll: true
+      gap: 12
+      Text { text: "Нажмите Install у APK и подтвердите установку в Android. Для скачивания нажмите Start, затем Download."; style: small; color: muted }
+      Button { text: "Обновить список"; onTap: refresh() }
+      Heading { label: "КАТАЛОГ APK" }
+      Text { text: "Путь к каталогу (абсолютный или ~/...)"; style: small; color: muted }
+      Input { color: foreground; text: directory; placeholder: "~/projects/my-app"; onChange: directory = value; onSubmit: { directory = trim(value); refresh() } }
+      Rule { }
+      Text { text: "${server.status ?? "…"} · port 8765"; style: small; color: statusColor }
+      Text { text: address; color: accent; onTap: url(address) }
+      Controls { }
+      if server.error != "" && server.error != null { Text { text: server.error; style: small; color: red } }
+      Text { text: "Listen address · default 127.0.0.1"; style: small; color: muted }
+      Input { color: foreground; text: bindAddress; placeholder: "127.0.0.1"; onChange: bindAddress = value; onSubmit: bindAddress = trim(value) }
+      Text { text: "Press Start to apply changes and enable file links. A different address may expose APKs to your network. For 0.0.0.0 use the Linux host IP in Android's browser."; style: small; color: muted }
+      Text { text: "Serving: ${server.directory ?? "—"}"; style: small; color: muted }
+      Button { text: "Open in Android browser"; onTap: url(address) }
+      Rule { }
+      Heading { label: "APK ФАЙЛЫ" }
+      Text { text: "${listing.count ?? 0} APK · сначала новые"; style: small; color: muted }
+      FileList { limit: 150 }
+      if (listing.count ?? 0) > 150 {
+        Text { text: "Показаны последние 150 файлов. Укажите более точный каталог или откройте весь список через браузер."; style: small; color: muted }
+      }
+    }
+}

@@ -1,0 +1,392 @@
+[
+  {
+    "source": "55-system-panel.owl",
+    "path": "widgets/xonars/system-panel/widget.owl",
+    "author": "xonars",
+    "resources": null
+  },
+  {
+    "source": "65-cava-terminal.owl",
+    "path": "widgets/xonars/cava-terminal/widget.owl",
+    "author": "xonars",
+    "resources": "resources/ff2d1d990a9d4f59c1ca6a403a0297405a21ffcfbfbd53a2a6e5910c52e8b58f.zip"
+  },
+  {
+    "source": "70-apk-share.owl",
+    "path": "apps/xonars/apk-share/app.owl",
+    "author": "xonars",
+    "resources": "resources/132485d88422723fbd32dad1bfda5dbcef37462240a714f22e86e4ef18010809.zip"
+  },
+  {
+    "source": "76-oma-update-app.owl",
+    "path": "apps/xonars/oma-update/app.owl",
+    "author": "xonars",
+    "resources": "resources/2b55be33f3ee7b113cb877acc8796f8bd99dc6cc11066e415e173a698efc449a.zip"
+  },
+  {
+    "source": "81-developer-guide.owl",
+    "path": "apps/xonars/developer-guide/app.owl",
+    "author": "xonars",
+    "resources": null
+  },
+  {
+    "source": "82-key-bindings.owl",
+    "path": "apps/xonars/key-bindings/app.owl",
+    "author": "xonars",
+    "resources": "resources/9ae5ebe65a9746a09da61f24c37b61c6af20d87da5f14da78f1409874fcf1868.zip"
+  },
+  {
+    "source": "83-themes.owl",
+    "path": "widgets/xonars/themes/widget.owl",
+    "author": "xonars",
+    "resources": "resources/be79a60c5b588597f8a2a97a1efef810293d3b6b506cb60c0d8e190ebea35c98.zip"
+  },
+  {
+    "source": "84-oma-another-features-app.owl",
+    "path": "apps/xonars/oma-another-features/app.owl",
+    "author": "xonars",
+    "resources": "resources/180b176ce82ace701e93a1e4cd31eaededf6799bb99617c79ff2c93229467bbb.zip"
+  },
+  {
+    "source": "85-oma-another-features.owl",
+    "path": "widgets/xonars/oma-another-features-widget/widget.owl",
+    "author": "xonars",
+    "resources": "resources/970be9a9dfad89ff50462c59d0f0f5affedb72a177672ffa7773ddc920219bd5.zip"
+  },
+  {
+    "source": "apk-maker-app.owl",
+    "path": "apps/xonars/apk-maker-app/app.owl",
+    "author": "xonars",
+    "resources": null
+  },
+  {
+    "source": "browser.owl",
+    "path": "apps/xonars/browser/app.owl",
+    "author": "xonars",
+    "resources": null
+  },
+  {
+    "source": "cassette.owl",
+    "path": "apps/xonars/cassette/app.owl",
+    "author": "xonars",
+    "resources": null
+  },
+  {
+    "source": "chatgpt.owl",
+    "path": "apps/xonars/chatgpt/app.owl",
+    "author": "xonars",
+    "resources": "resources/b51112c24097635d72077be1a86bbf3a63823ba1d9e35b30d46c8756ae157447.zip"
+  },
+  {
+    "source": "chess-app.owl",
+    "path": "apps/xonars/chess-app/app.owl",
+    "author": "xonars",
+    "resources": null
+  },
+  {
+    "source": "fixation.owl",
+    "path": "apps/xonars/fixation/app.owl",
+    "author": "xonars",
+    "resources": "resources/f1ed1767eedfc80992f4cd03ede0f7dd37bf476639d48170e9cfaaaa7747f97c.zip"
+  },
+  {
+    "source": "ghost-letters.owl",
+    "path": "apps/xonars/ghost-letters/app.owl",
+    "author": "xonars",
+    "resources": "resources/84ba2e637905fb9b2a1604c0f7768bfdc1e92c74fd016e4c60e6ed9cc3cf49a5.zip"
+  },
+  {
+    "source": "gitworld.owl",
+    "path": "apps/xonars/gitworld/app.owl",
+    "author": "xonars",
+    "resources": "resources/cbc49958a925839f08b12a9f846d27dcb26fc4bad55bb35a748e7c2997df153f.zip"
+  },
+  {
+    "source": "keypunch.owl",
+    "path": "apps/xonars/keypunch/app.owl",
+    "author": "xonars",
+    "resources": null
+  },
+  {
+    "source": "lofi-radio-widget.owl",
+    "path": "widgets/xonars/lofi-radio-widget/widget.owl",
+    "author": "xonars",
+    "resources": "resources/92a0275693720f985c472f07036c3b14a0d7b4ee87fd7287ac28332ff5f04696.zip"
+  },
+  {
+    "source": "lofi-radio.owl",
+    "path": "apps/xonars/lofi-radio/app.owl",
+    "author": "xonars",
+    "resources": "resources/adc7db29c9034fd93f7aa7b6b6dabf48cdca4e928de2b1b7de850eeeb48a2bce.zip"
+  },
+  {
+    "source": "market-allapknoafk-fortune.owl",
+    "path": "widgets/allapknoafk/fortune/widget.owl",
+    "author": "allapknoafk",
+    "resources": null
+  },
+  {
+    "source": "market-app-perminder-klair-solitaire.owl",
+    "path": "apps/perminder-klair/solitaire/app.owl",
+    "author": "perminder-klair",
+    "resources": null
+  },
+  {
+    "source": "market-app-placq-reader.owl",
+    "path": "apps/placq/reader/app.owl",
+    "author": "placq",
+    "resources": null
+  },
+  {
+    "source": "market-app-placq-send-files.owl",
+    "path": "apps/placq/send-files/app.owl",
+    "author": "placq",
+    "resources": null
+  },
+  {
+    "source": "market-app-shafiqimtiaz-omagit.owl",
+    "path": "apps/shafiqimtiaz/omagit/app.owl",
+    "author": "shafiqimtiaz",
+    "resources": null
+  },
+  {
+    "source": "market-app-simonschubert-bastion.owl",
+    "path": "apps/simonschubert/bastion/app.owl",
+    "author": "simonschubert",
+    "resources": null
+  },
+  {
+    "source": "market-app-simonschubert-checkmate.owl",
+    "path": "apps/simonschubert/checkmate/app.owl",
+    "author": "simonschubert",
+    "resources": null
+  },
+  {
+    "source": "market-app-simonschubert-linux-commands.owl",
+    "path": "apps/simonschubert/linux-commands/app.owl",
+    "author": "simonschubert",
+    "resources": "resources/8e39633a9969f2150d7f7a4cea5ea680c79700c6791eaac7099847a71245bda2.zip"
+  },
+  {
+    "source": "market-app-simonschubert-notes.owl",
+    "path": "apps/simonschubert/notes/app.owl",
+    "author": "simonschubert",
+    "resources": null
+  },
+  {
+    "source": "market-app-simonschubert-pixel-pinball.owl",
+    "path": "apps/simonschubert/pixel-pinball/app.owl",
+    "author": "simonschubert",
+    "resources": null
+  },
+  {
+    "source": "market-app-simonschubert-power-atlas.owl",
+    "path": "apps/simonschubert/power-atlas/app.owl",
+    "author": "simonschubert",
+    "resources": null
+  },
+  {
+    "source": "market-app-simonschubert-space-bounce.owl",
+    "path": "apps/simonschubert/space-bounce/app.owl",
+    "author": "simonschubert",
+    "resources": null
+  },
+  {
+    "source": "market-app-simonschubert-sunset-heist.owl",
+    "path": "apps/simonschubert/sunset-heist/app.owl",
+    "author": "simonschubert",
+    "resources": null
+  },
+  {
+    "source": "market-app-simonschubert-warp-tube.owl",
+    "path": "apps/simonschubert/warp-tube/app.owl",
+    "author": "simonschubert",
+    "resources": null
+  },
+  {
+    "source": "market-app-vanyapoker-corsair.owl",
+    "path": "apps/vanyapoker/corsair/app.owl",
+    "author": "vanyapoker",
+    "resources": null
+  },
+  {
+    "source": "market-app-xonars-owl-guide.owl",
+    "path": "apps/xonars/owl-guide/app.owl",
+    "author": "xonars",
+    "resources": null
+  },
+  {
+    "source": "market-cbarland-codex-quota-compact.owl",
+    "path": "widgets/cbarland/codex-quota-compact/widget.owl",
+    "author": "cbarland",
+    "resources": null
+  },
+  {
+    "source": "market-jonasallencodes-digital-clock-copy-fb01f1c2-da15-466e-91fa-598dfb50097f.owl",
+    "path": "widgets/jonasallencodes/digital-clock-wide/widget.owl",
+    "author": "jonasallencodes",
+    "resources": null
+  },
+  {
+    "source": "market-jonasallencodes-digital-clock.owl",
+    "path": "widgets/jonasallencodes/digital-clock/widget.owl",
+    "author": "jonasallencodes",
+    "resources": null
+  },
+  {
+    "source": "market-justqrius-matrix-terminal.owl",
+    "path": "widgets/justqrius/matrix-terminal/widget.owl",
+    "author": "justqrius",
+    "resources": "resources/21e1b3d23ab09cd6fe022e18555a167a2283c71aaa6e56ae6ae00fbb3c8760c5.zip"
+  },
+  {
+    "source": "market-madmasx-lcd-clock.owl",
+    "path": "widgets/madmasx/lcd-clock/widget.owl",
+    "author": "madmasx",
+    "resources": null
+  },
+  {
+    "source": "market-mtolhuys-wallpapers.owl",
+    "path": "widgets/mtolhuys/wallpapers/widget.owl",
+    "author": "mtolhuys",
+    "resources": null
+  },
+  {
+    "source": "market-rcrohmana-breakout.owl",
+    "path": "apps/rcrohmana/breakout/app.owl",
+    "author": "rcrohmana",
+    "resources": null
+  },
+  {
+    "source": "market-reymarch995-codex-usage.owl",
+    "path": "widgets/reymarch995/codex-usage/widget.owl",
+    "author": "reymarch995",
+    "resources": null
+  },
+  {
+    "source": "market-reymarch995-now-playing.owl",
+    "path": "widgets/reymarch995/now-playing/widget.owl",
+    "author": "reymarch995",
+    "resources": null
+  },
+  {
+    "source": "market-rystedtcreative-astrometrics.owl",
+    "path": "widgets/rystedtcreative/astrometrics/widget.owl",
+    "author": "rystedtcreative",
+    "resources": null
+  },
+  {
+    "source": "market-satwikgawand-github-contributions.owl",
+    "path": "widgets/satwikgawand/github-contributions/widget.owl",
+    "author": "satwikgawand",
+    "resources": null
+  },
+  {
+    "source": "market-simonschubert-focus.owl",
+    "path": "widgets/simonschubert/focus/widget.owl",
+    "author": "simonschubert",
+    "resources": null
+  },
+  {
+    "source": "market-simonschubert-koi-pond.owl",
+    "path": "widgets/simonschubert/koi-pond/widget.owl",
+    "author": "simonschubert",
+    "resources": null
+  },
+  {
+    "source": "market-simonschubert-now-playing.owl",
+    "path": "widgets/simonschubert/now-playing/widget.owl",
+    "author": "simonschubert",
+    "resources": null
+  },
+  {
+    "source": "market-simonschubert-today.owl",
+    "path": "widgets/simonschubert/today/widget.owl",
+    "author": "simonschubert",
+    "resources": null
+  },
+  {
+    "source": "market-ssalentin-claude-limits.owl",
+    "path": "widgets/ssalentin/claude-limits/widget.owl",
+    "author": "ssalentin",
+    "resources": null
+  },
+  {
+    "source": "market-w-m-hill-ssh-helper.owl",
+    "path": "widgets/w-m-hill/ssh-helper/widget.owl",
+    "author": "w-m-hill",
+    "resources": null
+  },
+  {
+    "source": "market-zshadow168-hub-netz7.owl",
+    "path": "widgets/zshadow168/hub-netz7/widget.owl",
+    "author": "zshadow168",
+    "resources": null
+  },
+  {
+    "source": "noboru.owl",
+    "path": "apps/xonars/noboru/app.owl",
+    "author": "xonars",
+    "resources": "resources/104a9bb18b1c79144c8628427db0014cbafe2ecfc7988ace473e7a0c5ac71127.zip"
+  },
+  {
+    "source": "owl-studio-example.owl",
+    "path": "apps/xonars/owl-studio-example/app.owl",
+    "author": "xonars",
+    "resources": null
+  },
+  {
+    "source": "owl-studio-v01.owl",
+    "path": "apps/xonars/owl-studio-v01/app.owl",
+    "author": "xonars",
+    "resources": "resources/9186540e8c3b47149427607d2992319b9434c384f340a53972c5cb92fa4a0949.zip"
+  },
+  {
+    "source": "pinterest-wallswap.owl",
+    "path": "apps/xonars/pinterest-wallswap/app.owl",
+    "author": "xonars",
+    "resources": "resources/e2c670757208b64e36c09bbbbd231984dc7b9b0eed11e2f56942b78171c8d272.zip"
+  },
+  {
+    "source": "quattro-system.owl",
+    "path": "widgets/xonars/quattro-system/widget.owl",
+    "author": "xonars",
+    "resources": null
+  },
+  {
+    "source": "quiet-reader.owl",
+    "path": "apps/xonars/quiet-reader/app.owl",
+    "author": "xonars",
+    "resources": "resources/b2d5ea1e009376ab93a974e3cf6553cce3a5b35e53a0054fc2b879287699310a.zip"
+  },
+  {
+    "source": "telegram.owl",
+    "path": "apps/xonars/telegram/app.owl",
+    "author": "xonars",
+    "resources": "resources/08766a9fe9c556752882ca49543195ed7c42a0cda741667c819a0b57af8e6c48.zip"
+  },
+  {
+    "source": "oma-release.owl",
+    "path": "apps/xonars/oma-release/app.owl",
+    "author": "xonars",
+    "resources": null
+  },
+  {
+    "source": "owl-gallery.owl",
+    "path": "apps/xonars/owl-gallery/app.owl",
+    "author": "xonars",
+    "resources": null
+  },
+  {
+    "source": "oma-studio.owl",
+    "path": "apps/xonars/oma-studio/app.owl",
+    "author": "xonars",
+    "resources": null
+  },
+  {
+    "source": "oma-key.owl",
+    "path": "apps/xonars/oma-key/app.owl",
+    "author": "xonars",
+    "resources": null
+  }
+]
