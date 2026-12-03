@@ -202,11 +202,16 @@ class KeyTest(unittest.TestCase):
             sha=key.file_digest(candidate)
             signing=root/"signing.p12"
             signing.write_bytes(b"existing")
-            with patch.object(key,"INBOX",inbox), patch.object(key,"JOBS",root/"jobs"), patch.object(key,"tools"), patch.object(key,"inspect_apk",return_value=dict(package=pkg,code=1)), patch.object(key,"identity",return_value=(root,signing,root/"identity.json","a"*64)), patch.object(key,"sign_recorded",return_value=dict(message="signed",operation="op")) as sign, patch.object(key,"run_install",return_value="installed") as install:
+            with patch.object(key,"INBOX",inbox), patch.object(key,"JOBS",root/"jobs"), patch.object(key,"tools"), patch.object(key,"inspect_apk",return_value=dict(package=pkg,code=1)), patch.object(key,"identity",return_value=(root,signing,root/"identity.json","a"*64)), patch.object(key,"sign_recorded",return_value=dict(message="signed",operation="op",sha="b"*64,signer="a"*64,output=str(root/(pkg+"-1-12345678.apk")))) as sign, patch.object(key,"run_install",return_value="installed") as install:
                 key.studio_deploy(job,candidate.name,sha)
                 sign.assert_called_once_with(str(candidate.resolve()),sha)
                 install.assert_called_once_with("op")
-                self.assertEqual(key.read_json(key.JOBS/(job+".json"),{})["state"],"installed")
+                receipt=key.read_json(key.JOBS/(job+".json"),{})
+                self.assertEqual(receipt["state"],"installed")
+                self.assertEqual(receipt["sha256"],sha)
+                self.assertEqual(receipt["signedSha256"],"b"*64)
+                self.assertEqual(receipt["certificateSha256"],"a"*64)
+                self.assertEqual(receipt["signedFilename"],pkg+"-1-12345678.apk")
                 with self.assertRaises(ValueError):
                     key.studio_deploy(job,candidate.name,sha)
                 self.assertEqual(install.call_count,1)
