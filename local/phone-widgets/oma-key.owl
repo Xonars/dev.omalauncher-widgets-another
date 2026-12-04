@@ -1,5 +1,5 @@
 app "OMA · Key" {
-  meta { owl: 18; version: "0.2.2"; description: "Local APK signing with persistent per-app keys"; license: "MIT"; category: "dev" }
+  meta { owl: 18; version: "0.2.3"; description: "Local APK signing with persistent per-app keys"; license: "MIT"; category: "dev" }
   title: "OMA · Key"
   icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#241D2B"/><circle cx="32" cy="32" r="23" fill="#2C383E"/><path d="M32 10 51 18 48 39Q43 48 32 54 21 48 16 39L13 18Z" fill="#40595A" stroke="#D6B28B" stroke-width="1.5"/><circle cx="26" cy="27" r="7" fill="none" stroke="#F5D2A0" stroke-width="5"/><path d="m31 32 13 13m-4-4 4-4m-8 0 4-4" fill="none" stroke="#F5D2A0" stroke-width="4" stroke-linecap="round"/><circle cx="47" cy="16" r="2" fill="#D6B28B"/></svg>"""
   requires { pacman: ["python", "jdk25-openjdk"] }
@@ -136,6 +136,7 @@ ROOT = HOME / ".local/share/oma-key"
 KEYS = ROOT / "keys"
 OUTPUT = HOME / "APK/OMA-Key"
 INBOX = HOME / "APK/OMA-Studio"
+BUILD = HOME / "APK/OMA-Build"
 STATE = ROOT / "status.json"
 LOCK = ROOT / "operation.lock"
 DEVKIT = ROOT / "devkit.py"
@@ -455,7 +456,7 @@ def inspect(raw):
 
 def output_status(data):
     data=dict(data)
-    data["backend_version"]="0.2.1"
+    data["backend_version"]="0.2.3"
     data["output_available"]=False
     if not data.get("ok") or not data.get("output"):
         return data
@@ -625,6 +626,70 @@ def locked_studio_deploy(job,name,sha):
             raise ValueError("OMA Key занят другой операцией.")
         studio_deploy(job,name,sha)
 
+def studio_sign_request(job,name,sha,commit,build_job):
+    if (not UUID.fullmatch(job) or not DIGEST.fullmatch(sha) or
+            not re.fullmatch(r"[a-f0-9]{40}",commit) or
+            not re.fullmatch(r"[0-9]{8}T[0-9]{6}Z-[a-f0-9]{8}",build_job)):
+        raise ValueError("Недопустимое задание подписи Studio.")
+    match=re.fullmatch(r"(dev\.oma\.[a-z]+)-([1-9][0-9]{0,18})-([a-f0-9]{8})-([0-9]{8}T[0-9]{6}Z-[a-f0-9]{8})\.apk",name)
+    if (not match or match[1] not in STUDIO_PACKAGES or
+            match[3]!=commit[:8] or match[4]!=build_job or int(match[2])>2100000000):
+        raise ValueError("Недопустимый кандидат подписи Studio.")
+    return dict(job=job,sha256=sha,package=match[1],code=int(match[2]),
+                mode="sign-only",buildJob=build_job,commit=commit,sourceFilename=name)
+
+def studio_sign(job,name,sha,commit,build_job):
+    request=studio_sign_request(job,name,sha,commit,build_job)
+    target=private_dir(JOBS)/(job+".json")
+    if os.path.lexists(target):
+        raise ValueError("Задание уже запускалось.")
+    def report(state,**fields):
+        atomic_json(target,dict(request,state=state,**fields))
+    report("signing")
+    try:
+        raw=BUILD/name
+        if raw.is_symlink() or BUILD.is_symlink():
+            raise ValueError("Недопустимая ссылка кандидата.")
+        source=source_apk(str(raw))
+        if source.parent!=BUILD.resolve() or file_digest(source)!=sha:
+            raise ValueError("APK изменился.")
+        data=inspect_apk(source,tools())
+        if data["package"]!=request["package"] or data["code"]!=request["code"]:
+            raise ValueError("Пакет или сборка изменились.")
+        _,key,_,expected=identity(request["package"])
+        if not key.is_file() or not expected:
+            raise ValueError("Сначала подпишите приложение в OMA Key постоянным ключом.")
+        signed=sign_recorded(str(source),sha)
+        filename=Path(signed["output"]).name
+        if (signed.get("ok") is not True or signed.get("package")!=request["package"] or
+                signed.get("code")!=request["code"] or signed.get("source_sha")!=sha or
+                signed.get("source")!=str(source) or signed.get("signer")!=expected or
+                not DIGEST.fullmatch(signed.get("sha","")) or
+                not re.fullmatch(re.escape(request["package"])+"-"+str(request["code"])+r"-[a-f0-9]{8}\.apk",filename)):
+            raise ValueError("Результат подписи не соответствует заданию.")
+        output=OUTPUT/filename
+        if (Path(signed["output"])!=output or output.is_symlink() or not output.is_file() or
+                not 0<output.stat().st_size<=MAX_APK or file_digest(output)!=signed["sha"]):
+            raise ValueError("Подписанный APK недоступен или изменён.")
+        report("signed",signedSha256=signed["sha"],certificateSha256=expected,signedFilename=filename)
+        print(signed["message"],flush=True)
+    except (Exception,KeyboardInterrupt):
+        if read_json(target,{}).get("state")=="signing":
+            report("sign_failed")
+        raise
+
+def locked_studio_sign(job,name,sha,commit,build_job):
+    request=studio_sign_request(job,name,sha,commit,build_job)
+    with LOCK.open("a") as lock:
+        try:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:
+            target=private_dir(JOBS)/(job+".json")
+            if not os.path.lexists(target):
+                atomic_json(target,dict(request,state="busy"))
+            raise ValueError("OMA Key занят другой операцией.")
+        studio_sign(job,name,sha,commit,build_job)
+
 def main():
     action = sys.argv[1]
     prepare()
@@ -636,6 +701,14 @@ def main():
             elif action=="keys": data=keys_status()
             else: data=dict(ok=True,sdk=str(tools()),keytool=str(keytool()))
             print(json.dumps(data,ensure_ascii=False))
+            return
+        if action=="devkit-capabilities":
+            if len(sys.argv)!=2:
+                raise ValueError("Недопустимый запрос возможностей.")
+            print(json.dumps(dict(schema=1,studioSign=True),separators=(",",":")))
+            return
+        if action=="studio-sign":
+            locked_studio_sign(*sys.argv[2:])
             return
         if action=="studio-deploy":
             locked_studio_deploy(*sys.argv[2:])
@@ -700,7 +773,7 @@ print("Запрос запущен. Подтвердите установку в
       if page == "APK" {
         OwlHeading { context: "OMA / APK"; label: "Подпись приложений" }
         Text { text: "Выберите APK из CI. Для каждого приложения используется один постоянный локальный ключ."; font: sans; fontSize: 14 }
-        Text { text: "OMA Key 0.2.0"; style: small; color: muted }
+        Text { text: "OMA Key 0.2.3"; style: small; color: muted }
         if doctor.ok != true { OwlFeedback { label: doctor.error ?? "Проверка Android SDK…"; tint: yellow } }
         if !busy {
           Box { onTap: terminal("python -c ${sh(keyHelper)} enable-devkit ${sh(keyHelper)}", "OMA Key · DevKit"); OwlAction { label: "Включить OMA DevKit для Studio"; role: "secondary" } }

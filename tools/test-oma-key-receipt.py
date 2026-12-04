@@ -54,5 +54,114 @@ class ReceiptTest(unittest.TestCase):
                 self.assertEqual(row["signedFilename"],pkg+"-1-12345678.apk")
 
 
+class SignOnlyTest(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root=Path(tmp.name)
+        self.build=self.root/"OMA-Build"
+        self.build.mkdir()
+        self.output=self.root/"OMA-Key"
+        self.output.mkdir()
+        self.jobs=self.root/"jobs"
+        self.pkg="dev.oma.store"
+        self.code=8
+        self.job="00000000-0000-4000-8000-000000000002"
+        self.build_job="20261204T074827Z-5deb85f2"
+        self.commit="a"*40
+        self.name=f"{self.pkg}-{self.code}-{self.commit[:8]}-{self.build_job}.apk"
+        self.source=self.build/self.name
+        self.source.write_bytes(b"source")
+        self.sha=hashlib.sha256(b"source").hexdigest()
+        self.cert="c"*64
+        self.signed=self.output/(self.pkg+"-8-12345678.apk")
+        self.signed.write_bytes(b"signed")
+        self.signed_sha=hashlib.sha256(b"signed").hexdigest()
+        self.pin=self.root/"signing.p12"
+        self.pin.write_bytes(b"fixture")
+        self.result=dict(ok=True,package=self.pkg,code=8,source_sha=self.sha,
+            source=str(self.source),output=str(self.signed),sha=self.signed_sha,
+            signer=self.cert,message="fixture",operation="fixture")
+        self.args=(self.job,self.name,self.sha,self.commit,self.build_job)
+        self.receipt=self.jobs/(self.job+".json")
+        patches=patch.multiple(key,BUILD=self.build,OUTPUT=self.output,JOBS=self.jobs,
+                               STATE=self.root/"status.json",LOCK=self.root/"operation.lock")
+        patches.start()
+        self.addCleanup(patches.stop)
+        for attr,value in [("tools",self.root),("inspect_apk",dict(package=self.pkg,code=8)),
+                           ("identity",(self.root,self.pin,self.root/"identity.json",self.cert))]:
+            p=patch.object(key,attr,return_value=value)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_signed_receipt_and_no_install(self):
+        with patch.object(key,"sign_recorded",return_value=self.result) as sign, \
+             patch.object(key,"run_install") as install:
+            key.locked_studio_sign(*self.args)
+            sign.assert_called_once_with(str(self.source),self.sha)
+            install.assert_not_called()
+        row=json.loads(self.receipt.read_text())
+        self.assertEqual(row["state"],"signed")
+        self.assertEqual(row["mode"],"sign-only")
+        self.assertEqual(row["sha256"],self.sha)
+        self.assertEqual(row["commit"],self.commit)
+        self.assertEqual(row["buildJob"],self.build_job)
+        self.assertEqual(row["sourceFilename"],self.name)
+        self.assertEqual(row["signedSha256"],self.signed_sha)
+        self.assertEqual(row["certificateSha256"],self.cert)
+        self.assertEqual(row["signedFilename"],self.signed.name)
+        with patch.object(key,"sign_recorded") as sign, self.assertRaises(ValueError):
+            key.locked_studio_sign(*self.args)
+        sign.assert_not_called()
+
+    def test_invalid_requests(self):
+        for i,value in [(0,"bad"),(1,"../"+self.name),(1,self.name.replace("store","other")),
+                        (1,self.name.replace("-8-","-999999999999-")),(2,"bad"),
+                        (3,"b"*40),(4,"20261204T074827Z-aaaaaaaa")]:
+            args=list(self.args)
+            args[i]=value
+            with self.subTest(i=i,value=value),self.assertRaises(ValueError):
+                key.studio_sign_request(*args)
+        self.assertFalse(self.receipt.exists())
+
+    def test_tampered_source_and_unpinned_key(self):
+        self.source.write_bytes(b"changed")
+        with patch.object(key,"sign_recorded") as sign, self.assertRaises(ValueError):
+            key.locked_studio_sign(*self.args)
+        sign.assert_not_called()
+        self.assertEqual(json.loads(self.receipt.read_text())["state"],"sign_failed")
+        self.receipt.unlink()
+        self.source.write_bytes(b"source")
+        with patch.object(key,"identity",return_value=(self.root,self.pin,self.root/"identity.json","")), \
+             patch.object(key,"sign_recorded") as sign, self.assertRaises(ValueError):
+            key.locked_studio_sign(*self.args)
+        sign.assert_not_called()
+        self.assertEqual(json.loads(self.receipt.read_text())["state"],"sign_failed")
+
+    def test_tampered_result_and_sign_failure(self):
+        self.signed.write_bytes(b"tampered")
+        with patch.object(key,"sign_recorded",return_value=self.result), \
+             patch.object(key,"run_install") as install, self.assertRaises(ValueError):
+            key.locked_studio_sign(*self.args)
+        install.assert_not_called()
+        row=json.loads(self.receipt.read_text())
+        self.assertEqual(row["state"],"sign_failed")
+        self.assertNotIn("signedSha256",row)
+        self.receipt.unlink()
+        with patch.object(key,"sign_recorded",side_effect=ValueError("cancelled")), \
+             patch.object(key,"run_install") as install, self.assertRaises(ValueError):
+            key.locked_studio_sign(*self.args)
+        install.assert_not_called()
+        self.assertEqual(json.loads(self.receipt.read_text())["state"],"sign_failed")
+
+    def test_busy_lock_does_not_sign(self):
+        with key.LOCK.open("a") as lock:
+            key.fcntl.flock(lock,key.fcntl.LOCK_EX|key.fcntl.LOCK_NB)
+            with patch.object(key,"sign_recorded") as sign, self.assertRaises(ValueError):
+                key.locked_studio_sign(*self.args)
+            sign.assert_not_called()
+        self.assertEqual(json.loads(self.receipt.read_text())["state"],"busy")
+
+
 if __name__ == "__main__":
     unittest.main()
