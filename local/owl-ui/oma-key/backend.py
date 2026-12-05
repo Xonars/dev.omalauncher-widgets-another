@@ -22,7 +22,7 @@ STATE = ROOT / "status.json"
 LOCK = ROOT / "operation.lock"
 DEVKIT = ROOT / "devkit.py"
 JOBS = ROOT / "studio-jobs"
-STUDIO_PACKAGES = {"dev.oma.browser","dev.oma.phone","dev.oma.messages","dev.oma.assistant","dev.oma.themes","dev.oma.automation","dev.oma.notes","dev.oma.studio","dev.oma.store"}
+STUDIO_PACKAGES = {"dev.oma.browser","dev.oma.phone","dev.oma.messages","dev.oma.assistant","dev.oma.themes","dev.oma.automation","dev.oma.notes","dev.oma.studio","dev.oma.store","dev.oma.files"}
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 MAX_APK = 512 * 1024 * 1024
 PACKAGE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+")
@@ -337,7 +337,7 @@ def inspect(raw):
 
 def output_status(data):
     data=dict(data)
-    data["backend_version"]="0.2.3"
+    data["backend_version"]="0.2.4"
     data["output_available"]=False
     if not data.get("ok") or not data.get("output"):
         return data

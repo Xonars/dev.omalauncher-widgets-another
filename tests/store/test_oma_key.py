@@ -187,7 +187,9 @@ class KeyTest(unittest.TestCase):
         job="12345678-1234-1234-1234-123456789abc"
         name="dev.oma.store-2-aaaaaaaa-"+job+".apk"
         self.assertEqual(key.studio_job(job,name,"a"*64)[1],"dev.oma.store")
-        for pkg in ("dev.oma.other","dev.oma.storefake","dev.omalauncher.another"):
+        files_name="dev.oma.files-1-aaaaaaaa-"+job+".apk"
+        self.assertEqual(key.studio_job(job,files_name,"a"*64)[1],"dev.oma.files")
+        for pkg in ("dev.oma.other","dev.oma.storefake","dev.oma.filesfake","dev.omalauncher.another"):
             with self.assertRaises(ValueError):
                 key.studio_job(job,pkg+"-2-aaaaaaaa-"+job+".apk","a"*64)
 

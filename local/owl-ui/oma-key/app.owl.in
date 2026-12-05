@@ -1,5 +1,5 @@
 app "OMA · Key" {
-  meta { owl: 18; version: "0.2.3"; description: "Local APK signing with persistent per-app keys"; license: "MIT"; category: "dev" }
+  meta { owl: 18; version: "0.2.4"; description: "Local APK signing with persistent per-app keys"; license: "MIT"; category: "dev" }
   title: "OMA · Key"
   icon: """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#241D2B"/><circle cx="32" cy="32" r="23" fill="#2C383E"/><path d="M32 10 51 18 48 39Q43 48 32 54 21 48 16 39L13 18Z" fill="#40595A" stroke="#D6B28B" stroke-width="1.5"/><circle cx="26" cy="27" r="7" fill="none" stroke="#F5D2A0" stroke-width="5"/><path d="m31 32 13 13m-4-4 4-4m-8 0 4-4" fill="none" stroke="#F5D2A0" stroke-width="4" stroke-linecap="round"/><circle cx="47" cy="16" r="2" fill="#D6B28B"/></svg>"""
   requires { pacman: ["python", "jdk25-openjdk"] }
@@ -39,7 +39,7 @@ print("Запрос запущен. Подтвердите установку в
       if page == "APK" {
         OwlHeading { context: "OMA / APK"; label: "Подпись приложений" }
         Text { text: "Выберите APK из CI. Для каждого приложения используется один постоянный локальный ключ."; font: sans; fontSize: 14 }
-        Text { text: "OMA Key 0.2.3"; style: small; color: muted }
+        Text { text: "OMA Key 0.2.4"; style: small; color: muted }
         if doctor.ok != true { OwlFeedback { label: doctor.error ?? "Проверка Android SDK…"; tint: yellow } }
         if !busy {
           Box { onTap: terminal("python -c ${sh(keyHelper)} enable-devkit ${sh(keyHelper)}", "OMA Key · DevKit"); OwlAction { label: "Включить OMA DevKit для Studio"; role: "secondary" } }
