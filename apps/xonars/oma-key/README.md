@@ -42,3 +42,7 @@ New typed DevKit command `studio-sign JOB FILENAME SHA256 COMMIT BUILD_JOB` acce
 ## 0.2.4 — OMA Files
 
 Add `dev.oma.files` to the explicit Studio DevKit package allowlist. First signing still uses Key UI to create the per-package key. Update the OWL app and explicitly enable DevKit again. No change to existing keys, receipts or trust checks.
+
+## 0.2.5 — Terminal local Factory integration (candidate)
+
+Allow exactly dev.oma.terminal in the existing typed Studio sign/deploy requests. Existing pinned per-package identity, digest and APK inspection, operation lock, interactive password and Android installation confirmation remain unchanged. Launcher/Studio restrict Terminal to local Verified candidates; no remote CI intake or Store publishing authority. Update OWL app and explicitly Enable OMA DevKit again; no key regeneration. Generated OWL files synchronized with source. Tests added; device acceptance pending.
