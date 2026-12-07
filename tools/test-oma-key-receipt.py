@@ -127,6 +127,19 @@ class SignOnlyTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             key.studio_sign_request(self.job,name.replace(package,"dev.oma.unknown"),self.sha,self.commit,self.build_job)
 
+    def test_input_typed_requests_and_foreign_package_denial(self):
+        package="dev.oma.input"
+        name=f"{package}-{self.code}-{self.commit[:8]}-{self.build_job}.apk"
+        request=key.studio_sign_request(self.job,name,self.sha,self.commit,self.build_job)
+        self.assertEqual(request["package"],package)
+        self.assertEqual(request["mode"],"sign-only")
+        staged=f"{package}-{self.code}-{self.commit[:8]}-{self.job}.apk"
+        self.assertEqual(key.studio_job(self.job,staged,self.sha)[1],package)
+        with self.assertRaises(ValueError):
+            key.studio_job(self.job,staged.replace(package,"dev.oma.unknown"),self.sha)
+        with self.assertRaises(ValueError):
+            key.studio_sign_request(self.job,name.replace(package,"dev.oma.unknown"),self.sha,self.commit,self.build_job)
+
     def test_invalid_requests(self):
         for i,value in [(0,"bad"),(1,"../"+self.name),(1,self.name.replace("store","other")),
                         (1,self.name.replace("-8-","-999999999999-")),(2,"bad"),
