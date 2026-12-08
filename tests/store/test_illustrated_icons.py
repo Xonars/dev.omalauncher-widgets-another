@@ -19,9 +19,11 @@ class IllustratedIconTest(unittest.TestCase):
     def test_static_icons_and_sources(self):
         seen = set()
         rows = json.loads((ROOT / "store-collection.json").read_text())
+        rows += json.loads((ROOT / "archive/store-collection.json").read_text())
         for row in rows:
             path = Path(row["path"])
-            if path.parts[:2] != ("apps", "xonars") or path.parent.name in REFERENCES:
+            parts = path.parts[1:] if path.parts[0] == "archive" else path.parts
+            if parts[:2] != ("apps", "xonars") or path.parent.name in REFERENCES:
                 continue
             slug = path.parent.name
             with self.subTest(app=slug):

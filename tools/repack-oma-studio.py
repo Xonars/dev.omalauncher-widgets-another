@@ -5,7 +5,7 @@ import argparse
 
 ROOT = Path(__file__).resolve().parents[1]
 DIR = ROOT / "local/owl-ui/oma-studio"
-APP = ROOT / "apps/xonars/oma-studio/app.owl"
+APP = ROOT / "archive/apps/xonars/oma-studio/app.owl"
 
 def extract(text, name):
     return text.split('  let '+name+' = """\n',1)[1].split('\n"""',1)[0]+"\n"

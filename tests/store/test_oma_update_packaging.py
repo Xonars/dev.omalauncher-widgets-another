@@ -12,7 +12,7 @@ class OmaUpdatePackaging(unittest.TestCase):
         subprocess.run([sys.executable, str(ROOT / "tools/repack-oma-update.py"), "--check"], check=True)
 
     def test_installer_is_bundled(self):
-        row = next(r for r in json.loads((ROOT / "store-collection.json").read_text())
+        row = next(r for r in json.loads((ROOT / "archive/store-collection.json").read_text())
                    if r["source"] == "76-oma-update-app.owl")
         with zipfile.ZipFile(ROOT / row["resources"]) as archive:
             for name in ("install.py", "apk_verify.py", "updater.py"):

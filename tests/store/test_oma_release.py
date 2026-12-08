@@ -6,11 +6,11 @@ ROOT = Path(__file__).resolve().parents[2]
 def helper(path):
     return path.read_text().split('let inspector = """\n',1)[1].split('"""',1)[0]
 ns = {"__name__": "test"}
-exec(compile(helper(ROOT/"apps/xonars/oma-release/app.owl"), "release", "exec"), ns)
+exec(compile(helper(ROOT/"archive/apps/xonars/oma-release/app.owl"), "release", "exec"), ns)
 
 class ReleaseInspector(unittest.TestCase):
     def test_source(self):
-        self.assertEqual(helper(ROOT/"apps/xonars/oma-release/app.owl"), helper(ROOT/"local/phone-widgets/oma-release.owl"))
+        self.assertEqual(helper(ROOT/"archive/apps/xonars/oma-release/app.owl"), helper(ROOT/"local/phone-widgets/oma-release.owl"))
     def test_version(self):
         self.assertEqual(ns["source_version"]('versionCode = 71\nversionName = "1.11.0"'), ("1.11.0",71))
         with self.assertRaises(RuntimeError):
