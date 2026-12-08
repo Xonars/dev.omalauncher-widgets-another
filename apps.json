@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "generated": "2026-12-04T09:06:23.770330032Z",
+  "generated": "2026-12-08T13:24:55.583782074Z",
   "apps": [
     {
       "id": "xonars/apk-maker-app", "name": "APK Maker", "author": "xonars", "version": "3.0.3",
@@ -33,19 +33,6 @@
       },
       "added": "2026-10-28",
       "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#241D2B\"/><circle cx=\"32\" cy=\"32\" r=\"23\" fill=\"#303D42\"/><path d=\"m10 23 17-10 17 10v19L27 52 10 42z\" fill=\"#C39775\"/><path d=\"m10 23 17 10 17-10-17-10z\" fill=\"#F0D2A5\"/><path d=\"M27 33v19l17-10V23z\" fill=\"#A87660\"/><path d=\"m20 17 17 10v8l-6 4v-8L14 21z\" fill=\"#F7E0B6\"/><circle cx=\"47\" cy=\"39\" r=\"11\" fill=\"#58746C\"/><path d=\"M41 39h11m-5-5 5 5-5 5\" fill=\"none\" stroke=\"#F5DFB7\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
-    },
-    {
-      "id": "xonars/browser", "name": "Browser", "author": "xonars", "version": "2.0.1",
-      "description": "Веб-браузер на Android WebView с поиском, навигацией и закладками", "license": "MIT",
-      "path": "apps/xonars/browser/app.owl", "sha256": "c78e96d8e4a5d775563f4f15ceca88427e8a91b7c532be741b0aa1258e16f649",
-      "size": null,
-      "requires": {},
-      "commands": ["browser GET user-entered HTTPS URL or web search", "browser GET https://duckduckgo.com/"],
-      "preview": "apps/xonars/browser/preview.png",
-      "owl": 29,
-      "category": "productivity",
-      "added": "2026-11-25",
-      "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#241D2B\"/><circle cx=\"32\" cy=\"32\" r=\"23\" fill=\"#2D3C43\"/><circle cx=\"32\" cy=\"32\" r=\"20\" fill=\"#A6B9AE\"/><path d=\"M14 25q7-10 17-13l-3 11 7 5-3 8-8 2-4 10Q13 41 12 32zM40 15l-4 10 9 5 6-2q-2-8-11-13zM39 37l10-4 2 7q-4 10-14 12z\" fill=\"#E5C18F\"/><circle cx=\"43\" cy=\"45\" r=\"9\" fill=\"#59434A\"/><path d=\"m38 50 3-9 8-3-3 8z\" fill=\"#F3D5A2\"/></svg>"
     },
     {
       "id": "xonars/cassette", "name": "Cassette", "author": "xonars", "version": "1.16.2",
@@ -161,58 +148,6 @@
       "category": "productivity",
       "added": "2026-11-05",
       "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#241D2B\"/><circle cx=\"32\" cy=\"32\" r=\"23\" fill=\"#3B323D\"/><path d=\"M10 17q12-4 22 3 10-7 22-3v32q-12-4-22 3-10-7-22-3z\" fill=\"#C3977B\"/><path d=\"M12 13q12-3 20 4 8-7 20-4v32q-12-3-20 4-8-7-20-4z\" fill=\"#F2D4AA\"/><path d=\"M32 17v32\" stroke=\"#A77A68\" stroke-width=\"2\"/><rect x=\"16\" y=\"20\" width=\"12\" height=\"12\" rx=\"1\" fill=\"#9AAEA2\"/><path d=\"m17 30 4-5 6 5z\" fill=\"#526E69\"/><path d=\"M16 36h12m9-15h11m-11 6h11m-11 6h8m-8 6h11\" stroke=\"#85605D\" stroke-width=\"2.5\" stroke-linecap=\"round\"/></svg>"
-    },
-    {
-      "id": "xonars/oma-key", "name": "OMA · Key", "author": "xonars", "version": "0.2.3",
-      "description": "Local APK signing with persistent per-app keys", "license": "MIT",
-      "path": "apps/xonars/oma-key/app.owl", "sha256": "aa5a7e877b48c43115809dcf6ddc6d0000ccd1e729b5e758be27d8b6756aae71",
-      "size": null,
-      "requires": {"pacman": ["python", "jdk25-openjdk"]},
-      "commands": ["python -c ‹value› list ‹value›", "python -c ‹value› inspect ‹value›", "python -c ‹value› status", "python -c ‹value› keys", "python -c ‹value› doctor", "python -c ‹value› enable-devkit ‹value›", "python -c ‹value› import-android", "python -c ‹value› sign ‹value› ‹value›", "python -c ‹value› sign-install ‹value› ‹value›", "python -c ‹value› ‹value› ‹value›"],
-      "preview": "apps/xonars/oma-key/preview.png",
-      "owl": 18,
-      "category": "dev",
-      "added": "2026-11-30",
-      "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#241D2B\"/><circle cx=\"32\" cy=\"32\" r=\"23\" fill=\"#2C383E\"/><path d=\"M32 10 51 18 48 39Q43 48 32 54 21 48 16 39L13 18Z\" fill=\"#40595A\" stroke=\"#D6B28B\" stroke-width=\"1.5\"/><circle cx=\"26\" cy=\"27\" r=\"7\" fill=\"none\" stroke=\"#F5D2A0\" stroke-width=\"5\"/><path d=\"m31 32 13 13m-4-4 4-4m-8 0 4-4\" fill=\"none\" stroke=\"#F5D2A0\" stroke-width=\"4\" stroke-linecap=\"round\"/><circle cx=\"47\" cy=\"16\" r=\"2\" fill=\"#D6B28B\"/></svg>"
-    },
-    {
-      "id": "xonars/oma-studio", "name": "OMA · Studio", "author": "xonars", "version": "1.3.0",
-      "description": "Development and release center for OMA Another", "license": "MIT",
-      "path": "apps/xonars/oma-studio/app.owl", "sha256": "16332547aa211faa250432606ae2424142f89cc79d01069fc0870febdba2f6ca",
-      "size": null,
-      "requires": {"pacman": ["python", "git", "github-cli", "bash", "coreutils", "curl", "libarchive", "make", "perl", "jdk25-openjdk", "cmake", "ninja", "glibc", "patch", "sed", "gawk", "grep", "binutils", "tar", "xz"]},
-      "commands": ["omalauncher version", "python -c ‹value› status", "python -c ‹value› --ref ‹value›", "python -c ‹value› --history", "python -c ‹value› --ci --ref ‹value›", "tail -c 5000 /root/.cache/oma-studio/build.log 2>/dev/null", "python -c ‹value› cancel-download ‹value›", "python -c ‹value› sign ‹value› ‹value›", "python -c ‹value› --fetch", "python -c ‹value› ‹value› import ‹value›", "python -c ‹value› ‹value› ‹value› ‹value› ‹value›", "ask the agent: Проверь репозиторий /root/dev.omalauncher-another, рабочие копии и upstream/main. Подготовь план синхронизации без изменения файлов, merge, push или сборки. Сохрани функции Another.", "python -c ‹value› ‹value› check", "python -c ‹value› ‹value› download release ‹value› ‹value›", "python -c ‹value› ‹value› tested release ‹value›", "python -c ‹value› ‹value› draft release ‹value› ‹value›", "python -c ‹value› ‹value› publish release ‹value›"],
-      "preview": "apps/xonars/oma-studio/preview.png",
-      "owl": 18,
-      "category": "dev",
-      "added": "2026-11-29",
-      "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#241D2B\"/><circle cx=\"32\" cy=\"32\" r=\"23\" fill=\"#2C383E\"/><rect x=\"10\" y=\"15\" width=\"44\" height=\"35\" rx=\"5\" fill=\"#D6B28B\"/><rect x=\"14\" y=\"23\" width=\"36\" height=\"23\" rx=\"2\" fill=\"#263C40\"/><circle cx=\"16\" cy=\"19\" r=\"1.5\" fill=\"#794E4B\"/><circle cx=\"21\" cy=\"19\" r=\"1.5\" fill=\"#794E4B\"/><path d=\"m21 28 7 6-7 6m12 0h10\" fill=\"none\" stroke=\"#F5D2A0\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M25 50h14v4H25z\" fill=\"#A98067\"/></svg>"
-    },
-    {
-      "id": "xonars/oma-update", "name": "OMA · обновление", "author": "xonars", "version": "2.2.1",
-      "description": "OMA Spatial Maintenance Center", "license": "MIT",
-      "path": "apps/xonars/oma-update/app.owl", "sha256": "dac5a3384b772c01914092fa4d96f4ced2c5ce13779d7b62dae6cc5341cde1f8",
-      "size": null,
-      "requires": {"pacman": ["python", "git", "patch", "curl", "libarchive", "make", "perl", "jdk25-openjdk", "bash", "coreutils", "sed", "gawk", "grep", "binutils", "cmake", "ninja", "glibc"]},
-      "commands": ["python -c ‹value› && python /root/.local/share/omalauncher-store/xonars-oma-update/support/oma-updater/install.py status", "read file /root/.cache/oma-updater/status.json", "python -c ‹value› && python /root/.local/share/omalauncher-store/xonars-oma-update/support/oma-updater/updater.py status", "tail -c 4500 /root/.cache/oma-updater/build.log 2>/dev/null", "python -c ‹value› status", "omalauncher version", "python -c ‹value› --ref ‹value›", "python -c ‹value› ‹value› check", "python -c ‹value› cancel", "python -c ‹value› ‹value› download", "python -c ‹value› ‹value› install", "python -c ‹value› && python /root/.local/share/omalauncher-store/xonars-oma-update/support/oma-updater/updater.py check 2>&1 && printf ok", "python -c ‹value› && python /root/.local/share/omalauncher-store/xonars-oma-update/support/oma-updater/updater.py build 2>&1 && printf ok", "python -c ‹value› && python /root/.local/share/omalauncher-store/xonars-oma-update/support/oma-updater/install.py 2>&1", "python -c ‹value› --fetch", "git -C /root/dev.omalauncher-another --no-pager show --stat --patch ‹value›", "git -C /root/dev.omalauncher-another --no-pager diff upstream/main ‹value› --", "ask the agent something built from widget values", "python -c ‹value› && python /root/.local/share/omalauncher-store/xonars-oma-update/widgets/oma-update/continue_build.py ‹value› 2>&1", "tail -n 120 -F /root/.cache/oma-updater/build.log", "python -c ‹value› && python /root/.local/share/omalauncher-store/xonars-oma-update/support/oma-updater/updater.py clear-log"],
-      "preview": "apps/xonars/oma-update/preview.png",
-      "owl": 10,
-      "category": "system",
-      "added": "2026-11-05",
-      "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#241D2B\"/><circle cx=\"32\" cy=\"32\" r=\"23\" fill=\"#383139\"/><path d=\"M15 19h34v29H15z\" fill=\"#A97965\"/><path d=\"m15 19 7-6h20l7 6z\" fill=\"#F4D3A5\"/><rect x=\"19\" y=\"21\" width=\"26\" height=\"23\" rx=\"3\" fill=\"#DBAD80\"/><path d=\"M23 31a10 10 0 0 1 17-5l2 3m0-7v7h-7M41 35a10 10 0 0 1-17 5l-2-3m0 7v-7h7\" fill=\"none\" stroke=\"#493B43\" stroke-width=\"3.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
-    },
-    {
-      "id": "xonars/oma-release", "name": "OMA · релиз", "author": "xonars", "version": "1.1.2",
-      "description": "Проверка CI и подготовка выпуска APK OMA Another", "license": "MIT",
-      "path": "apps/xonars/oma-release/app.owl", "sha256": "882e1c3fc3aebcf9a5dd791c8e788c44134aff980924ba1627c9b7178793894b",
-      "size": null,
-      "requires": {"pacman": ["python", "github-cli"]},
-      "commands": ["python -c ‹value›", "omalauncher version"],
-      "preview": "apps/xonars/oma-release/preview.png",
-      "owl": 10,
-      "category": "dev",
-      "added": "2026-11-26",
-      "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#241D2B\"/><circle cx=\"32\" cy=\"32\" r=\"23\" fill=\"#39323E\"/><path d=\"m11 25 21-11 21 11v21L32 56 11 46z\" fill=\"#CB9773\"/><path d=\"m11 25 21 11 21-11-21-11z\" fill=\"#F4D3A5\"/><path d=\"M32 36v20l21-10V25z\" fill=\"#A66F60\"/><path d=\"m22 20 21 11v9l-7 3v-9L15 24z\" fill=\"#F7E4C2\"/><circle cx=\"47\" cy=\"46\" r=\"10\" fill=\"#526E64\"/><path d=\"m42 46 3 3 6-7\" fill=\"none\" stroke=\"#F6E0B4\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
     },
     {
       "id": "xonars/owl-gallery", "name": "OWL Gallery", "author": "xonars", "version": "0.5.1",
@@ -489,19 +424,6 @@
       "category": "world",
       "added": "2026-11-05",
       "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 48 48\"><rect x=\".5\" y=\".5\" width=\"47\" height=\"47\" rx=\"9\" fill=\"#19191d\"/><rect x=\".5\" y=\".5\" width=\"47\" height=\"47\" rx=\"9\" fill=\"currentColor\" fill-opacity=\".30\" stroke=\"currentColor\" stroke-opacity=\".78\"/><defs><g id=\"symbol\"><path d=\"M31 6a19 19 0 1 0 11 19M6 24h9M24 5c-6 5-9 12-9 19s3 14 9 19c4-4 7-8 8-13M6 15h12M6 33h12\"/><path d=\"m33 4-12 20h10l-4 16 16-23H32l1-13Z\"/></g></defs><g transform=\"translate(5.20 5.24) scale(0.798)\" fill=\"none\" stroke=\"#faf8f3\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"3.13\"><use xmlns:xlink=\"http://www.w3.org/1999/xlink\" xlink:href=\"#symbol\"/></g><g transform=\"translate(5.20 5.24) scale(0.798)\" fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"3.13\" opacity=\".16\"><use xmlns:xlink=\"http://www.w3.org/1999/xlink\" xlink:href=\"#symbol\"/></g></svg>"
-    },
-    {
-      "id": "xonars/owl-studio-example", "name": "Новый проект", "author": "xonars", "version": "1.0.2",
-      "description": "Новый проект — локальная версия из коллекции Xonars", "license": "MIT",
-      "path": "apps/xonars/owl-studio-example/app.owl", "sha256": "6c0e503b441764957f8b0eff084453395b4199fc470b87fd66c0ddd8a50f7137",
-      "size": null,
-      "requires": {},
-      "commands": [],
-      "preview": "apps/xonars/owl-studio-example/preview.png",
-      "owl": 12,
-      "category": "system",
-      "added": "2026-11-25",
-      "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#241D2B\"/><circle cx=\"32\" cy=\"32\" r=\"23\" fill=\"#3B333F\"/><path d=\"M13 12h26l11 11v29H13z\" fill=\"#C99E80\"/><path d=\"M13 12h26l11 11H39V12z\" fill=\"#F1D4A5\"/><rect x=\"18\" y=\"28\" width=\"26\" height=\"17\" rx=\"3\" fill=\"#EAD0A9\"/><path d=\"M31 31v11m-6-5.5h12\" stroke=\"#694E54\" stroke-width=\"3.5\" stroke-linecap=\"round\"/><path d=\"m47 8 2 5 5 2-5 2-2 5-2-5-5-2 5-2z\" fill=\"#F8E3B8\"/></svg>"
     },
     {
       "id": "xonars/ghost-letters", "name": "Письма призрака", "author": "xonars", "version": "4.6.0",
