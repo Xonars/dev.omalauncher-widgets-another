@@ -12,8 +12,8 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "local/phone-widgets/76-oma-update-app.owl"
 TEMPLATE = ROOT / "local/owl-ui/oma-update/app.owl.in"
-APP = ROOT / "apps/xonars/oma-update/app.owl"
-MANIFEST = ROOT / "store-collection.json"
+APP = ROOT / "archive/apps/xonars/oma-update/app.owl"
+MANIFEST = ROOT / "archive/store-collection.json"
 FILES = ["support/oma-updater/README.md","support/oma-updater/apk_verify.py","support/oma-updater/build-main.sh","support/oma-updater/install.py","support/oma-updater/test_updater.py","support/oma-updater/updater.py","widgets/apk-share/README.md","widgets/apk-share/backend.py","widgets/apk-share/test_backend.py","widgets/oma-update/README.md","widgets/oma-update/continue_build.py","widgets/oma-update/repository.py","widgets/oma-update/test_continue_build.py","widgets/oma-update/test_repository.py"]
 REPLACEMENTS = [["~/.config/omalauncher/widgets","~/.local/share/omalauncher-store/xonars-oma-update/widgets"],["/root/.config/omalauncher/widgets","/root/.local/share/omalauncher-store/xonars-oma-update/widgets"],["$HOME/.config/omalauncher/widgets","$HOME/.local/share/omalauncher-store/xonars-oma-update/widgets"],["'.config/omalauncher/widgets'","'.local/share/omalauncher-store/xonars-oma-update/widgets'"],["/root/.local/share/oma-updater","/root/.local/share/omalauncher-store/xonars-oma-update/support/oma-updater"],["'.local/share/oma-updater'","'.local/share/omalauncher-store/xonars-oma-update/support/oma-updater'"]]
 

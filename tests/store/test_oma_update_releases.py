@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-OWL = ROOT / "apps/xonars/oma-update/app.owl"
+OWL = ROOT / "archive/apps/xonars/oma-update/app.owl"
 SOURCE = ROOT / "local/phone-widgets/76-oma-update-app.owl"
 
 def helper(path):

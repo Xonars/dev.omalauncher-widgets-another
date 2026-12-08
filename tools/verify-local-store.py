@@ -7,7 +7,13 @@ entries=json.loads((ROOT/'store-collection.json').read_text())
 expected={x['path'] for x in entries}|{'widgets/xonars/battery-time/widget.owl'}
 actual={str(p.relative_to(ROOT)) for kind in ('apps','widgets','faces') for p in (ROOT/kind).glob('*/*/*.owl')}
 assert expected==actual, f'Unexpected or missing store OWL: {expected ^ actual}'
-for row in entries:
+archived=json.loads((ROOT/'archive/store-collection.json').read_text())
+archived_paths={x['path'] for x in archived}
+assert len(archived_paths)==len(archived), 'Duplicate archived OWL'
+assert archived_paths=={str(p.relative_to(ROOT)) for p in (ROOT/'archive/apps').glob('*/*/*.owl')}, 'Archive inventory mismatch'
+assert not ({x['source'] for x in entries}&{x['source'] for x in archived}), 'Archived source in active collection'
+assert not (expected&{p.removeprefix('archive/') for p in archived_paths}), 'Archived application in active collection'
+for row in entries+archived:
  p=ROOT/row['path']; assert p.with_name('README.md').is_file()
  assert 'Автор оригинала:' in p.with_name('README.md').read_text()
  if row['resources']:

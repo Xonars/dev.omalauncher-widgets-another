@@ -14,7 +14,7 @@ def load(path, name):
 
 class Reliability(unittest.TestCase):
     def test_snapshot_survives_error_and_is_ref_specific(self):
-        ns = load(ROOT / "apps/xonars/oma-update/app.owl", "repoHelper")
+        ns = load(ROOT / "archive/apps/xonars/oma-update/app.owl", "repoHelper")
         with tempfile.TemporaryDirectory() as tmp:
             cache = pathlib.Path(tmp)
             with patch.dict(ns, CACHE=cache, SYNC=cache/"sync.json",
@@ -32,8 +32,8 @@ class Reliability(unittest.TestCase):
                     self.assertEqual(other["error"], "Git failed")
 
     def test_producer_consumer_contract(self):
-        producer = load(ROOT / "apps/xonars/oma-release/app.owl", "metadataHelper")
-        consumer = load(ROOT / "apps/xonars/oma-update/app.owl", "releaseHelper")
+        producer = load(ROOT / "archive/apps/xonars/oma-release/app.owl", "metadataHelper")
+        consumer = load(ROOT / "archive/apps/xonars/oma-update/app.owl", "releaseHelper")
         import hashlib
         import zipfile
         with tempfile.TemporaryDirectory() as tmp:

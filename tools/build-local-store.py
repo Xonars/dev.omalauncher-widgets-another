@@ -68,16 +68,15 @@ def bumped_version(value):
  return '.'.join(map(str,parts))
 def main():
  selected=set(sys.argv[1:])
- if not selected or '76-oma-update-app.owl' in selected:
-  subprocess.run([sys.executable, str(ROOT/'tools/repack-oma-update.py')], check=True)
+ retired={row['source'] for row in json.loads((ROOT/'archive/store-collection.json').read_text())}
+ if selected & retired:
+  raise SystemExit('Archived OWL sources are not published: '+', '.join(sorted(selected & retired)))
  previous={row['source']:row for row in json.loads((ROOT/'store-collection.json').read_text())}
  manifest=[]
  for item in json.loads((LOCAL/'ATTRIBUTION.json').read_text()):
   if item['kind'] not in ('widget','app'): continue
   filename=item['file']; source=LOCAL/filename; kind=item['kind']; group=kind+'s'
-  if filename == '76-oma-update-app.owl':
-   manifest.append(previous[filename])
-   continue
+  if filename in retired: continue
   # Fetch is maintained by the upstream OWL store; keep the historical source only.
   if filename == 'market-simonschubert-fetch.owl': continue
   if selected and filename not in selected and filename in previous:

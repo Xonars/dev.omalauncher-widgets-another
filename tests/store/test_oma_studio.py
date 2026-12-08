@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[2]
-APP=ROOT/"apps/xonars/oma-studio/app.owl"
+APP=ROOT/"archive/apps/xonars/oma-studio/app.owl"
 
 def load():
     text=APP.read_text().split('  let studioHelper = """\n',1)[1].split('\n"""',1)[0]
@@ -20,8 +20,8 @@ class StudioTest(unittest.TestCase):
         m=importlib.util.module_from_spec(spec)
         spec.loader.exec_module(m)
         self.assertEqual(m.render(),APP.read_text())
-        rows=json.loads((ROOT/"store-collection.json").read_text())
-        self.assertEqual(sum(row["path"]=="apps/xonars/oma-studio/app.owl" for row in rows),1)
+        rows=json.loads((ROOT/"archive/store-collection.json").read_text())
+        self.assertEqual(sum(row["path"]=="archive/apps/xonars/oma-studio/app.owl" for row in rows),1)
 
     def test_dashboard_and_workflow(self):
         source=APP.read_text()

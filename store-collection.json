@@ -18,12 +18,6 @@
     "resources": "resources/132485d88422723fbd32dad1bfda5dbcef37462240a714f22e86e4ef18010809.zip"
   },
   {
-    "source": "76-oma-update-app.owl",
-    "path": "apps/xonars/oma-update/app.owl",
-    "author": "xonars",
-    "resources": "resources/2b55be33f3ee7b113cb877acc8796f8bd99dc6cc11066e415e173a698efc449a.zip"
-  },
-  {
     "source": "81-developer-guide.owl",
     "path": "apps/xonars/developer-guide/app.owl",
     "author": "xonars",
@@ -56,12 +50,6 @@
   {
     "source": "apk-maker-app.owl",
     "path": "apps/xonars/apk-maker-app/app.owl",
-    "author": "xonars",
-    "resources": null
-  },
-  {
-    "source": "browser.owl",
-    "path": "apps/xonars/browser/app.owl",
     "author": "xonars",
     "resources": null
   },
@@ -330,12 +318,6 @@
     "resources": "resources/104a9bb18b1c79144c8628427db0014cbafe2ecfc7988ace473e7a0c5ac71127.zip"
   },
   {
-    "source": "owl-studio-example.owl",
-    "path": "apps/xonars/owl-studio-example/app.owl",
-    "author": "xonars",
-    "resources": null
-  },
-  {
     "source": "owl-studio-v01.owl",
     "path": "apps/xonars/owl-studio-v01/app.owl",
     "author": "xonars",
@@ -366,26 +348,8 @@
     "resources": "resources/08766a9fe9c556752882ca49543195ed7c42a0cda741667c819a0b57af8e6c48.zip"
   },
   {
-    "source": "oma-release.owl",
-    "path": "apps/xonars/oma-release/app.owl",
-    "author": "xonars",
-    "resources": null
-  },
-  {
     "source": "owl-gallery.owl",
     "path": "apps/xonars/owl-gallery/app.owl",
-    "author": "xonars",
-    "resources": null
-  },
-  {
-    "source": "oma-studio.owl",
-    "path": "apps/xonars/oma-studio/app.owl",
-    "author": "xonars",
-    "resources": null
-  },
-  {
-    "source": "oma-key.owl",
-    "path": "apps/xonars/oma-key/app.owl",
     "author": "xonars",
     "resources": null
   }
